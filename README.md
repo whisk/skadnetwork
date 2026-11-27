@@ -1,5 +1,7 @@
 # skadnetwork
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/whisk/skadnetwork.svg)](https://pkg.go.dev/github.com/whisk/skadnetwork)
+
 Go library and command-line tool for validating [Apple SKAdNetwork](https://developer.apple.com/documentation/storekit/skadnetwork) install-validation postbacks, versions 2.0, 2.1, 2.2, 3.0 and 4.0.
 
 A postback is a JSON message that Apple sends to an ad network after an ad leads to an app install. This package checks that a postback was signed by Apple and that its contents comply with Apple's standards.

@@ -7,7 +7,7 @@ import (
 	"io"
 )
 
-// Mode controls how strictly the Validator handles unknown JSON fields.
+// Mode controls how strictly a [Validator] handles unknown JSON fields.
 type Mode uint8
 
 const (
@@ -16,17 +16,17 @@ const (
 	ModeStrict Mode = iota
 
 	// ModePermissive enforces all SKAdNetwork structural, cross-field, and
-	// cryptographic rules identically to ModeStrict, but allows extra unknown
-	// JSON properties (captured in Postback.Extra).
+	// cryptographic rules identically to [ModeStrict], but allows extra unknown
+	// JSON properties (captured in [Postback.Extra]).
 	ModePermissive
 )
 
 const defaultMaxPostbackBytes = 64 << 10 // 64 KiB safety limit for ValidateReader
 
-// Option configures a Validator.
+// Option configures a [Validator] created by [NewValidator].
 type Option func(*Validator)
 
-// WithMode sets the validation mode (ModeStrict or ModePermissive).
+// WithMode sets the validation mode ([ModeStrict] or [ModePermissive]).
 func WithMode(m Mode) Option {
 	return func(v *Validator) {
 		v.mode = m
@@ -41,8 +41,9 @@ func WithPublicKey(key *PublicKey) Option {
 	}
 }
 
-// WithECDSAPublicKey is a convenience option wrapping a stdlib *ecdsa.PublicKey
-// and overriding Apple's built-in public keys for all SKAdNetwork versions.
+// WithECDSAPublicKey wraps a standard library [*ecdsa.PublicKey] and overrides
+// Apple's built-in public keys for all SKAdNetwork versions. Passing nil restores
+// Apple's default keys.
 func WithECDSAPublicKey(key *ecdsa.PublicKey) Option {
 	return func(v *Validator) {
 		if key == nil {
@@ -74,7 +75,7 @@ type Validator struct {
 var defaultValidator = NewValidator()
 
 // NewValidator creates a new immutable, goroutine-safe SKAdNetwork postback validator.
-// By default it uses ModeStrict and Apple's built-in production public keys.
+// By default it uses [ModeStrict] and Apple's built-in production public keys.
 func NewValidator(opts ...Option) *Validator {
 	v := &Validator{
 		mode: ModeStrict,
@@ -88,28 +89,28 @@ func NewValidator(opts ...Option) *Validator {
 }
 
 // Validate parses and validates an SKAdNetwork postback JSON payload using the
-// default validator (ModeStrict with Apple's built-in production keys).
+// default validator ([ModeStrict] with Apple's built-in production keys).
 func Validate(data []byte) (*Postback, error) {
 	return defaultValidator.Validate(data)
 }
 
 // ValidateString parses and validates an SKAdNetwork postback JSON string using
-// the default validator.
+// the default validator ([ModeStrict] with Apple's built-in production keys).
 func ValidateString(s string) (*Postback, error) {
 	return defaultValidator.ValidateString(s)
 }
 
-// ValidateReader reads and validates an SKAdNetwork postback from r using the
-// default validator.
+// ValidateReader reads and validates an SKAdNetwork postback from r (up to 64 KiB)
+// using the default validator ([ModeStrict] with Apple's built-in production keys).
 func ValidateReader(r io.Reader) (*Postback, error) {
 	return defaultValidator.ValidateReader(r)
 }
 
 // Validate parses and validates an SKAdNetwork postback JSON payload.
 //
-// On success it returns the typed *Postback and a nil error.
-// On failure it returns a nil *Postback and a *ValidationError wrapping one of
-// ErrInvalidJSON, ErrUnsupportedVersion, ErrSchemaViolation, or ErrInvalidSignature.
+// On success it returns the typed [*Postback] and a nil error.
+// On failure it returns a nil [*Postback] and a [*ValidationError] wrapping one of
+// [ErrInvalidJSON], [ErrUnsupportedVersion], [ErrSchemaViolation], or [ErrInvalidSignature].
 func (v *Validator) Validate(data []byte) (*Postback, error) {
 	rawFields, err := decodeRawObject(data)
 	if err != nil {
@@ -137,7 +138,8 @@ func (v *Validator) ValidateString(s string) (*Postback, error) {
 }
 
 // ValidateReader reads and validates an SKAdNetwork postback from r.
-// To protect HTTP servers against unbounded bodies, input is capped at 64 KiB.
+// Input larger than 64 KiB is rejected with [ErrInvalidJSON]; underlying reader
+// I/O errors are returned directly.
 func (v *Validator) ValidateReader(r io.Reader) (*Postback, error) {
 	if r == nil {
 		return nil, newValidationError(ErrInvalidJSON, FieldIssue{Message: "nil reader"})

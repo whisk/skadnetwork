@@ -7,27 +7,33 @@ import (
 )
 
 var (
-	// ErrInvalidJSON indicates that the input is not a valid JSON object.
+	// ErrInvalidJSON indicates that the input is not a valid single JSON object,
+	// contains duplicate keys, or exceeds the 64 KiB limit in [ValidateReader].
 	ErrInvalidJSON = errors.New("skadnetwork: invalid JSON")
 
-	// ErrUnsupportedVersion indicates that the postback version is not supported.
+	// ErrUnsupportedVersion indicates that the postback's "version" field is not supported.
 	ErrUnsupportedVersion = errors.New("skadnetwork: unsupported version")
 
 	// ErrSchemaViolation indicates that the postback violates SKAdNetwork structural,
 	// type, range, format, or cross-field rules.
 	ErrSchemaViolation = errors.New("skadnetwork: schema validation failed")
 
-	// ErrInvalidSignature indicates that attribution-signature failed cryptographic verification.
+	// ErrInvalidSignature indicates that "attribution-signature" is not valid Base64
+	// or failed cryptographic verification.
 	ErrInvalidSignature = errors.New("skadnetwork: invalid attribution signature")
 )
 
 // FieldIssue describes a single validation issue on a specific postback field or rule.
 type FieldIssue struct {
-	Field   string `json:"field,omitempty"`
+	// Field is the JSON parameter name (for example, "campaign-id"), or empty
+	// when the issue applies to the payload as a whole.
+	Field string `json:"field,omitempty"`
+
+	// Message describes why validation failed.
 	Message string `json:"message"`
 }
 
-// String formats the issue in a human-readable form.
+// String formats the issue in a human-readable form ("field: message" or "message").
 func (f FieldIssue) String() string {
 	if f.Field == "" {
 		return f.Message
@@ -37,11 +43,14 @@ func (f FieldIssue) String() string {
 
 // ValidationError is returned when a postback fails validation.
 //
-// Use errors.Is to match the high-level error category (ErrInvalidJSON,
-// ErrUnsupportedVersion, ErrSchemaViolation, or ErrInvalidSignature) and
-// errors.As to inspect individual field-level Issues.
+// Use [errors.Is] to match the high-level error category ([ErrInvalidJSON],
+// [ErrUnsupportedVersion], [ErrSchemaViolation], or [ErrInvalidSignature]) and
+// [errors.As] to inspect individual field-level [ValidationError.Issues].
 type ValidationError struct {
-	Kind   error
+	// Kind is the sentinel error categorizing the failure.
+	Kind error
+
+	// Issues lists the specific problems found in deterministic order.
 	Issues []FieldIssue
 }
 

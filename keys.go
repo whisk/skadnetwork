@@ -27,7 +27,7 @@ var (
 )
 
 // PublicKey represents an ECDSA public key (NIST P-256/P-384/P-521 or NIST P-192)
-// capable of verifying SKAdNetwork postback signatures.
+// capable of verifying SKAdNetwork postback signatures via [WithPublicKey].
 //
 // A PublicKey is immutable and safe for concurrent use by multiple goroutines.
 type PublicKey struct {
@@ -35,8 +35,9 @@ type PublicKey struct {
 	p192  *p192PublicKey
 }
 
-// ParsePublicKey parses an ECDSA SPKI public key encoded as either PEM
-// ("-----BEGIN PUBLIC KEY-----") or Base64 DER (supporting both NIST P-256+ and NIST P-192).
+// ParsePublicKey parses an ECDSA SubjectPublicKeyInfo (SPKI) public key encoded as
+// either PEM ("-----BEGIN PUBLIC KEY-----") or Base64 DER, supporting both standard
+// NIST curves (such as P-256) and NIST P-192 (prime192v1).
 func ParsePublicKey(encoded string) (*PublicKey, error) {
 	trimmed := strings.TrimSpace(encoded)
 	if trimmed == "" {
@@ -88,7 +89,7 @@ func ParsePKIXPublicKey(der []byte) (*PublicKey, error) {
 	}
 }
 
-// PublicKeyFromECDSA wraps a standard library *ecdsa.PublicKey into a PublicKey.
+// PublicKeyFromECDSA wraps a standard library [*ecdsa.PublicKey] into a [*PublicKey].
 func PublicKeyFromECDSA(pub *ecdsa.PublicKey) (*PublicKey, error) {
 	if pub == nil || pub.Curve == nil || pub.X == nil || pub.Y == nil {
 		return nil, errors.New("skadnetwork: nil or incomplete ECDSA public key")
@@ -96,7 +97,9 @@ func PublicKeyFromECDSA(pub *ecdsa.PublicKey) (*PublicKey, error) {
 	return &PublicKey{ecdsa: pub}, nil
 }
 
-// ApplePublicKey returns Apple's official built-in public key for the given SKAdNetwork version.
+// ApplePublicKey returns Apple's official built-in public key for the given
+// SKAdNetwork version ("2.0", "2.1", "2.2", "3.0", or "4.0"), or an error
+// wrapping [ErrUnsupportedVersion].
 func ApplePublicKey(version string) (*PublicKey, error) {
 	switch version {
 	case "4.0", "3.0", "2.2", "2.1":

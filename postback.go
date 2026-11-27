@@ -12,9 +12,10 @@ import (
 
 const invisibleSeparator = "\u2063"
 
-// CoarseConversionValue represents the SKAdNetwork 4.0 coarse conversion value.
+// CoarseConversionValue represents the SKAdNetwork 4.0 coarse-conversion-value field.
 type CoarseConversionValue string
 
+// Allowed SKAdNetwork 4.0 coarse conversion values.
 const (
 	CoarseConversionLow    CoarseConversionValue = "low"
 	CoarseConversionMedium CoarseConversionValue = "medium"
@@ -23,28 +24,69 @@ const (
 
 // Postback represents a parsed and validated Apple SKAdNetwork install-validation postback
 // across versions 2.0, 2.1, 2.2, 3.0, and 4.0.
+//
+// Optional and version-dependent fields are pointers and are nil when omitted
+// from the JSON payload.
 type Postback struct {
-	Version               string                     `json:"version"`
-	AdNetworkID           string                     `json:"ad-network-id"`
-	CampaignID            *int                       `json:"campaign-id,omitempty"`
-	SourceIdentifier      *string                    `json:"source-identifier,omitempty"`
-	AppID                 int64                      `json:"app-id"`
-	TransactionID         string                     `json:"transaction-id"`
-	Redownload            bool                       `json:"redownload"`
-	SourceAppID           *int64                     `json:"source-app-id,omitempty"`
-	SourceDomain          *string                    `json:"source-domain,omitempty"`
-	FidelityType          *int                       `json:"fidelity-type,omitempty"`
-	DidWin                *bool                      `json:"did-win,omitempty"`
-	ConversionValue       *int                       `json:"conversion-value,omitempty"`
-	CoarseConversionValue *CoarseConversionValue     `json:"coarse-conversion-value,omitempty"`
-	PostbackSequenceIndex *int                       `json:"postback-sequence-index,omitempty"`
-	CountryCode           *string                    `json:"country-code,omitempty"`
-	AttributionSignature  string                     `json:"attribution-signature"`
-	Extra                 map[string]json.RawMessage `json:"-"`
+	// Version is the SKAdNetwork version ("2.0", "2.1", "2.2", "3.0", or "4.0").
+	Version string `json:"version"`
+
+	// AdNetworkID is the registered ad network identifier ("ad-network-id").
+	AdNetworkID string `json:"ad-network-id"`
+
+	// CampaignID is the campaign identifier from 1 to 100 ("campaign-id", versions 2.0–3.0).
+	CampaignID *int `json:"campaign-id,omitempty"`
+
+	// SourceIdentifier is the 2- to 4-digit hierarchical source identifier ("source-identifier", version 4.0).
+	SourceIdentifier *string `json:"source-identifier,omitempty"`
+
+	// AppID is the App Store item identifier of the advertised app ("app-id").
+	AppID int64 `json:"app-id"`
+
+	// TransactionID is the unique UUID for this install validation ("transaction-id").
+	TransactionID string `json:"transaction-id"`
+
+	// Redownload reports whether the user previously downloaded the app ("redownload").
+	Redownload bool `json:"redownload"`
+
+	// SourceAppID is the App Store item identifier of the app that displayed the ad ("source-app-id").
+	// Mutually exclusive with SourceDomain in version 4.0.
+	SourceAppID *int64 `json:"source-app-id,omitempty"`
+
+	// SourceDomain is the registrable web domain that displayed the web ad ("source-domain", version 4.0).
+	// Mutually exclusive with SourceAppID.
+	SourceDomain *string `json:"source-domain,omitempty"`
+
+	// FidelityType indicates view-through (0) or StoreKit-rendered (1) attribution ("fidelity-type", versions 2.2–4.0).
+	FidelityType *int `json:"fidelity-type,omitempty"`
+
+	// DidWin reports whether this ad impression won attribution ("did-win", versions 3.0–4.0).
+	DidWin *bool `json:"did-win,omitempty"`
+
+	// ConversionValue is the unsigned fine conversion value from 0 to 63 ("conversion-value").
+	// Mutually exclusive with CoarseConversionValue in version 4.0.
+	ConversionValue *int `json:"conversion-value,omitempty"`
+
+	// CoarseConversionValue is the unsigned coarse conversion value ("coarse-conversion-value", version 4.0).
+	// Mutually exclusive with ConversionValue.
+	CoarseConversionValue *CoarseConversionValue `json:"coarse-conversion-value,omitempty"`
+
+	// PostbackSequenceIndex is the conversion window index: 0, 1, or 2 ("postback-sequence-index", version 4.0).
+	PostbackSequenceIndex *int `json:"postback-sequence-index,omitempty"`
+
+	// CountryCode is the unsigned two-letter uppercase ISO 3166-1 alpha-2 country code ("country-code", version 4.0).
+	CountryCode *string `json:"country-code,omitempty"`
+
+	// AttributionSignature is Apple's Base64-encoded ASN.1 DER ECDSA signature ("attribution-signature").
+	AttributionSignature string `json:"attribution-signature"`
+
+	// Extra holds unparsed unknown JSON fields when validated with [ModePermissive].
+	// In [ModeStrict] it is always nil.
+	Extra map[string]json.RawMessage `json:"-"`
 }
 
 // SignableString constructs the UTF-8 parameter string joined by the Unicode invisible
-// separator (\u2063) in Apple's exact version-specific order for signature verification.
+// separator (U+2063, '\u2063') in Apple's version-specific field order for ECDSA verification.
 func (p *Postback) SignableString() string {
 	var parts []string
 	switch p.Version {

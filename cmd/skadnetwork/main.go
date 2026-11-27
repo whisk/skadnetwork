@@ -1,3 +1,30 @@
+// Skadnetwork validates Apple SKAdNetwork (SKAN) install-validation postbacks
+// (versions 2.0–4.0) from files or standard input.
+//
+// # Installation
+//
+//	go install github.com/whisk/skadnetwork/cmd/skadnetwork@latest
+//
+// # Usage
+//
+//	skadnetwork [flags] [file ...]
+//
+// When no file arguments are given, or when "-" is passed, skadnetwork reads
+// from standard input.
+//
+// Flags:
+//
+//	-json             output validation results as JSON
+//	-permissive       allow extra unknown JSON fields in postbacks
+//	-public-key key   override Apple public key (Base64/PEM string or @/path/to/key)
+//	-quiet            suppress non-error output (use exit code only)
+//	-skip-signature   skip cryptographic signature verification
+//
+// Exit codes:
+//
+//	0   all postbacks are valid
+//	1   at least one postback is invalid (JSON, schema, or signature)
+//	2   CLI usage error, unreadable file, invalid key, or unsupported version
 package main
 
 import (
