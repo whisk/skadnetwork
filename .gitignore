@@ -1,0 +1,17 @@
+# Binaries and build outputs
+/skadnetwork
+/validator
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+
+# Editor / OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
