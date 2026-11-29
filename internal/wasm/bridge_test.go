@@ -1,6 +1,7 @@
 package wasm_test
 
 import (
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -91,27 +92,21 @@ func TestSignAndVerifyImpressionRoundTrip(t *testing.T) {
 		t.Fatalf("GenerateKeypair failed: %+v", kp)
 	}
 
-	impJSON := `{
-		"version": "4.0",
-		"ad-network-id": "example123.skadnetwork",
-		"source-identifier": "5239",
-		"itunes-item-id": 525463029,
-		"nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
-		"source-domain": "ads.example.com",
-		"fidelity-type": 1,
-		"timestamp": 1672531199000
-	}`
+	impJSON, err := os.ReadFile("../../testdata/impressions/example.com-4.0-webad.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	signed := wasm.SignImpression(wasm.SignImpressionRequest{
-		Payload:    impJSON,
+		Payload:    string(impJSON),
 		PrivateKey: kp.PrivateKeyPEM,
 	})
-	if !signed.Valid || signed.Signature == "" || len(signed.SignableParts) != 8 {
-		t.Fatalf("SignImpression failed: %+v", signed)
+	if !signed.Valid || signed.Signature == "" || signed.WebAdResponse == nil || len(signed.SignableParts) != 8 {
+		t.Fatalf("SignImpression(webad) failed: %+v", signed)
 	}
 
 	verified := wasm.VerifyImpression(wasm.VerifyImpressionRequest{
-		Payload:   impJSON,
+		Payload:   string(impJSON),
 		Signature: signed.Signature,
 		PublicKey: kp.PublicKeyBase64,
 	})
@@ -122,7 +117,7 @@ func TestSignAndVerifyImpressionRoundTrip(t *testing.T) {
 	// Tampered signature must fail while keeping SignableString populated.
 	otherKP := wasm.GenerateKeypair()
 	wrongKey := wasm.VerifyImpression(wasm.VerifyImpressionRequest{
-		Payload:   impJSON,
+		Payload:   string(impJSON),
 		Signature: signed.Signature,
 		PublicKey: otherKP.PublicKeyPEM,
 	})
@@ -133,12 +128,12 @@ func TestSignAndVerifyImpressionRoundTrip(t *testing.T) {
 	// Schema violation (uppercase nonce) must report schema_violation.
 	badImp := `{
 		"version": "4.0",
-		"ad-network-id": "example123.skadnetwork",
-		"source-identifier": "5239",
-		"itunes-item-id": 525463029,
+		"ad_network_id": "example123.skadnetwork",
+		"source_identifier": "5239",
+		"itunes_item_id": 525463029,
 		"nonce": "6AAFB7A5-0170-41B5-BBE4-FE71DEDF1E30",
-		"source-domain": "ads.example.com",
-		"fidelity-type": 1,
+		"source_domain": "example.com",
+		"fidelity_type": 1,
 		"timestamp": 1672531199000
 	}`
 	badRes := wasm.SignImpression(wasm.SignImpressionRequest{
@@ -147,5 +142,58 @@ func TestSignAndVerifyImpressionRoundTrip(t *testing.T) {
 	})
 	if badRes.Valid || badRes.ErrorKind != "schema_violation" || len(badRes.Issues) == 0 {
 		t.Fatalf("expected schema_violation for uppercase nonce, got %+v", badRes)
+	}
+}
+
+func TestWebAdRequestSignAndVerifyRoundTrip(t *testing.T) {
+	kp := wasm.GenerateKeypair()
+	if !kp.OK {
+		t.Fatalf("GenerateKeypair failed: %+v", kp)
+	}
+
+	reqJSON, err := os.ReadFile("../../testdata/impressions/example.com-4.0-request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signed := wasm.SignWebAd(wasm.SignWebAdRequest{
+		RequestPayload:   string(reqJSON),
+		AdNetworkID:      "example123.skadnetwork",
+		SourceIdentifier: "3120",
+		ITunesItemID:     525463029,
+		Timestamp:        1676057605705,
+		PrivateKey:       kp.PrivateKeyPEM,
+	})
+	if !signed.Valid || signed.WebAdResponse == nil || signed.DecodedNonce == "" {
+		t.Fatalf("SignWebAd failed: %+v", signed)
+	}
+	if signed.WebAdResponse.SourceIdentifier != 3120 {
+		t.Fatalf("got source_identifier %d, want 3120", signed.WebAdResponse.SourceIdentifier)
+	}
+
+	respBytes, err := json.Marshal(signed.WebAdResponse)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	verified := wasm.VerifyWebAd(wasm.VerifyWebAdRequest{
+		Payload:   string(respBytes),
+		PublicKey: kp.PublicKeyBase64,
+	})
+	if !verified.Valid {
+		t.Fatalf("VerifyWebAd failed: %+v", verified)
+	}
+
+	// Leading-zero source_identifier must fail SignWebAd schema validation.
+	leadingZero := wasm.SignWebAd(wasm.SignWebAdRequest{
+		RequestPayload:   string(reqJSON),
+		AdNetworkID:      "example123.skadnetwork",
+		SourceIdentifier: "0042",
+		ITunesItemID:     525463029,
+		Timestamp:        1676057605705,
+		PrivateKey:       kp.PrivateKeyPEM,
+	})
+	if leadingZero.Valid || leadingZero.ErrorKind != "schema_violation" {
+		t.Fatalf("expected schema_violation for leading-zero source_identifier, got %+v", leadingZero)
 	}
 }

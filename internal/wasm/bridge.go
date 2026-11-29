@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/whisk/skadnetwork"
+	"github.com/whisk/skadnetwork/internal/impressionjson"
 )
 
 // ValidateRequest describes a postback validation call from the browser UI.
@@ -56,14 +57,15 @@ type SignImpressionRequest struct {
 
 // SignImpressionResponse contains the signed ad impression result.
 type SignImpressionResponse struct {
-	Valid          bool                     `json:"valid"`
-	ErrorKind      string                   `json:"errorKind,omitempty"`
-	ErrorMessage   string                   `json:"errorMessage,omitempty"`
-	Issues         []skadnetwork.FieldIssue `json:"issues,omitempty"`
-	Impression     *skadnetwork.Impression  `json:"impression,omitempty"`
-	Signature      string                   `json:"signature,omitempty"`
-	SignableString string                   `json:"signableString,omitempty"`
-	SignableParts  []string                 `json:"signableParts,omitempty"`
+	Valid          bool                       `json:"valid"`
+	ErrorKind      string                     `json:"errorKind,omitempty"`
+	ErrorMessage   string                     `json:"errorMessage,omitempty"`
+	Issues         []skadnetwork.FieldIssue   `json:"issues,omitempty"`
+	Impression     *skadnetwork.Impression    `json:"impression,omitempty"`
+	WebAdResponse  *skadnetwork.WebAdResponse `json:"webAdResponse,omitempty"`
+	Signature      string                     `json:"signature,omitempty"`
+	SignableString string                     `json:"signableString,omitempty"`
+	SignableParts  []string                   `json:"signableParts,omitempty"`
 }
 
 // VerifyImpressionRequest describes an ad impression signature verification call.
@@ -84,6 +86,46 @@ type VerifyImpressionResponse struct {
 	SignableParts  []string                 `json:"signableParts,omitempty"`
 }
 
+// SignWebAdRequest describes a Safari AdImpressionRequest + ad network signing parameters.
+type SignWebAdRequest struct {
+	RequestPayload   string `json:"requestPayload"`
+	AdNetworkID      string `json:"adNetworkId"`
+	SourceIdentifier string `json:"sourceIdentifier"`
+	ITunesItemID     int64  `json:"itunesItemId"`
+	Timestamp        int64  `json:"timestamp"`
+	PrivateKey       string `json:"privateKey"`
+}
+
+// SignWebAdResponse contains the parsed WebAdRequest, decoded UUID nonce, and signed WebAdResponse.
+type SignWebAdResponse struct {
+	Valid          bool                       `json:"valid"`
+	ErrorKind      string                     `json:"errorKind,omitempty"`
+	ErrorMessage   string                     `json:"errorMessage,omitempty"`
+	Issues         []skadnetwork.FieldIssue   `json:"issues,omitempty"`
+	Request        *skadnetwork.WebAdRequest  `json:"request,omitempty"`
+	DecodedNonce   string                     `json:"decodedNonce,omitempty"`
+	WebAdResponse  *skadnetwork.WebAdResponse `json:"webAdResponse,omitempty"`
+	SignableString string                     `json:"signableString,omitempty"`
+	SignableParts  []string                   `json:"signableParts,omitempty"`
+}
+
+// VerifyWebAdRequest describes a WebAdResponse JSON + public key verification call.
+type VerifyWebAdRequest struct {
+	Payload   string `json:"payload"`
+	PublicKey string `json:"publicKey"`
+}
+
+// VerifyWebAdResponse contains the verification outcome for an Apple WebAdResponse.
+type VerifyWebAdResponse struct {
+	Valid          bool                       `json:"valid"`
+	ErrorKind      string                     `json:"errorKind,omitempty"`
+	ErrorMessage   string                     `json:"errorMessage,omitempty"`
+	Issues         []skadnetwork.FieldIssue   `json:"issues,omitempty"`
+	WebAdResponse  *skadnetwork.WebAdResponse `json:"webAdResponse,omitempty"`
+	SignableString string                     `json:"signableString,omitempty"`
+	SignableParts  []string                   `json:"signableParts,omitempty"`
+}
+
 // KeypairResponse contains a freshly generated NIST P-256 keypair for testing.
 type KeypairResponse struct {
 	OK              bool   `json:"ok"`
@@ -91,6 +133,13 @@ type KeypairResponse struct {
 	PublicKeyPEM    string `json:"publicKeyPEM,omitempty"`
 	PublicKeyBase64 string `json:"publicKeyBase64,omitempty"`
 	ErrorMessage    string `json:"errorMessage,omitempty"`
+}
+
+// NonceEncodeResponse contains a Base64URL-encoded source_nonce for a UUID.
+type NonceEncodeResponse struct {
+	OK           bool   `json:"ok"`
+	SourceNonce  string `json:"sourceNonce,omitempty"`
+	ErrorMessage string `json:"errorMessage,omitempty"`
 }
 
 // ValidateJSON runs SKAdNetwork postback validation from a JSON-encoded ValidateRequest.
@@ -189,10 +238,11 @@ func SignImpressionJSON(reqJSON string) string {
 	return mustMarshal(SignImpression(req))
 }
 
-// SignImpression parses an SKAdNetwork ad impression JSON payload and signs it
-// with the provided NIST P-256 private key.
+// SignImpression parses an SKAdNetwork ad impression JSON payload (snake_case)
+// and signs it with the provided NIST P-256 private key. For SKAdNetwork 4.0
+// web ads (source_domain set), it uses Signer.SignWebAd and also populates WebAdResponse.
 func SignImpression(req SignImpressionRequest) SignImpressionResponse {
-	imp, err := skadnetwork.ParseImpressionString(req.Payload)
+	imp, err := impressionjson.ParseString(req.Payload)
 	if err != nil {
 		resp := SignImpressionResponse{
 			ErrorKind:    classifyError(err),
@@ -213,7 +263,7 @@ func SignImpression(req SignImpressionRequest) SignImpressionResponse {
 		return SignImpressionResponse{
 			ErrorKind:      "invalid_private_key",
 			ErrorMessage:   "private key is required to sign an impression",
-			Issues:         []skadnetwork.FieldIssue{{Field: "private-key", Message: "provide a NIST P-256 private key (PEM or Base64 DER), or generate a test keypair"}},
+			Issues:         []skadnetwork.FieldIssue{{Field: "private_key", Message: "provide a NIST P-256 private key (PEM or Base64 DER), or generate a test keypair"}},
 			Impression:     imp,
 			SignableString: signable,
 			SignableParts:  parts,
@@ -225,7 +275,7 @@ func SignImpression(req SignImpressionRequest) SignImpressionResponse {
 		return SignImpressionResponse{
 			ErrorKind:      "invalid_private_key",
 			ErrorMessage:   err.Error(),
-			Issues:         []skadnetwork.FieldIssue{{Field: "private-key", Message: err.Error()}},
+			Issues:         []skadnetwork.FieldIssue{{Field: "private_key", Message: err.Error()}},
 			Impression:     imp,
 			SignableString: signable,
 			SignableParts:  parts,
@@ -237,8 +287,34 @@ func SignImpression(req SignImpressionRequest) SignImpressionResponse {
 		return SignImpressionResponse{
 			ErrorKind:      "invalid_private_key",
 			ErrorMessage:   err.Error(),
-			Issues:         []skadnetwork.FieldIssue{{Field: "private-key", Message: err.Error()}},
+			Issues:         []skadnetwork.FieldIssue{{Field: "private_key", Message: err.Error()}},
 			Impression:     imp,
+			SignableString: signable,
+			SignableParts:  parts,
+		}
+	}
+
+	if imp.Version == "4.0" && imp.SourceDomain != nil {
+		webResp, err := signer.SignWebAd(imp)
+		if err != nil {
+			resp := SignImpressionResponse{
+				ErrorKind:      classifyError(err),
+				ErrorMessage:   err.Error(),
+				Impression:     imp,
+				SignableString: signable,
+				SignableParts:  parts,
+			}
+			var valErr *skadnetwork.ValidationError
+			if errors.As(err, &valErr) {
+				resp.Issues = valErr.Issues
+			}
+			return resp
+		}
+		return SignImpressionResponse{
+			Valid:          true,
+			Impression:     imp,
+			WebAdResponse:  webResp,
+			Signature:      webResp.Signature,
 			SignableString: signable,
 			SignableParts:  parts,
 		}
@@ -249,6 +325,7 @@ func SignImpression(req SignImpressionRequest) SignImpressionResponse {
 		resp := SignImpressionResponse{
 			ErrorKind:      classifyError(err),
 			ErrorMessage:   err.Error(),
+			Impression:     imp,
 			SignableString: signable,
 			SignableParts:  parts,
 		}
@@ -283,7 +360,7 @@ func VerifyImpressionJSON(reqJSON string) string {
 // VerifyImpression validates an ad impression JSON payload and checks its signature
 // against the provided NIST P-256 public key.
 func VerifyImpression(req VerifyImpressionRequest) VerifyImpressionResponse {
-	imp, err := skadnetwork.ParseImpressionString(req.Payload)
+	imp, err := impressionjson.ParseString(req.Payload)
 	if err != nil {
 		resp := VerifyImpressionResponse{
 			ErrorKind:    classifyError(err),
@@ -304,7 +381,7 @@ func VerifyImpression(req VerifyImpressionRequest) VerifyImpressionResponse {
 		return VerifyImpressionResponse{
 			ErrorKind:      "invalid_public_key",
 			ErrorMessage:   "public key is required to verify an impression signature",
-			Issues:         []skadnetwork.FieldIssue{{Field: "public-key", Message: "provide a NIST P-256 public key (PEM or Base64 DER)"}},
+			Issues:         []skadnetwork.FieldIssue{{Field: "public_key", Message: "provide a NIST P-256 public key (PEM or Base64 DER)"}},
 			Impression:     imp,
 			SignableString: signable,
 			SignableParts:  parts,
@@ -316,7 +393,7 @@ func VerifyImpression(req VerifyImpressionRequest) VerifyImpressionResponse {
 		return VerifyImpressionResponse{
 			ErrorKind:      "invalid_public_key",
 			ErrorMessage:   err.Error(),
-			Issues:         []skadnetwork.FieldIssue{{Field: "public-key", Message: err.Error()}},
+			Issues:         []skadnetwork.FieldIssue{{Field: "public_key", Message: err.Error()}},
 			Impression:     imp,
 			SignableString: signable,
 			SignableParts:  parts,
@@ -328,7 +405,7 @@ func VerifyImpression(req VerifyImpressionRequest) VerifyImpressionResponse {
 		return VerifyImpressionResponse{
 			ErrorKind:      "invalid_signature",
 			ErrorMessage:   "signature is required",
-			Issues:         []skadnetwork.FieldIssue{{Field: "attribution-signature", Message: "provide the Base64-encoded impression signature"}},
+			Issues:         []skadnetwork.FieldIssue{{Field: "signature", Message: "provide the Base64-encoded impression signature"}},
 			Impression:     imp,
 			SignableString: signable,
 			SignableParts:  parts,
@@ -356,6 +433,197 @@ func VerifyImpression(req VerifyImpressionRequest) VerifyImpressionResponse {
 		SignableString: signable,
 		SignableParts:  parts,
 	}
+}
+
+// SignWebAdJSON parses an Apple SKAdNetwork 4.0 AdImpressionRequest JSON payload,
+// decodes its source_nonce UUID, and signs a WebAdResponse using Signer.SignWebAd.
+func SignWebAdJSON(reqJSON string) string {
+	var req SignWebAdRequest
+	if err := json.Unmarshal([]byte(reqJSON), &req); err != nil {
+		return mustMarshal(SignWebAdResponse{
+			ErrorKind:    "invalid_request",
+			ErrorMessage: err.Error(),
+		})
+	}
+	return mustMarshal(SignWebAd(req))
+}
+
+// SignWebAd handles the end-to-end SKAdNetwork 4.0 attributable web ad flow:
+// ParseWebAdRequestString -> Signer.SignWebAd -> *WebAdResponse.
+func SignWebAd(req SignWebAdRequest) SignWebAdResponse {
+	parsedReq, err := skadnetwork.ParseWebAdRequestString(req.RequestPayload)
+	if err != nil {
+		resp := SignWebAdResponse{
+			ErrorKind:    classifyError(err),
+			ErrorMessage: err.Error(),
+		}
+		var valErr *skadnetwork.ValidationError
+		if errors.As(err, &valErr) {
+			resp.Issues = valErr.Issues
+		}
+		return resp
+	}
+
+	sourceID := strings.TrimSpace(req.SourceIdentifier)
+	var sourceIDPtr *string
+	if sourceID != "" {
+		sourceIDPtr = &sourceID
+	}
+	domain := parsedReq.SourceDomain
+	imp := &skadnetwork.Impression{
+		Version:          parsedReq.Version,
+		AdNetworkID:      strings.TrimSpace(req.AdNetworkID),
+		SourceIdentifier: sourceIDPtr,
+		ITunesItemID:     req.ITunesItemID,
+		Nonce:            parsedReq.Nonce,
+		SourceDomain:     &domain,
+		Timestamp:        req.Timestamp,
+	}
+
+	privTrimmed := strings.TrimSpace(req.PrivateKey)
+	if privTrimmed == "" {
+		return SignWebAdResponse{
+			ErrorKind:    "invalid_private_key",
+			ErrorMessage: "private key is required to sign a web ad response",
+			Issues:       []skadnetwork.FieldIssue{{Field: "private_key", Message: "provide a NIST P-256 private key (PEM or Base64 DER), or generate a test keypair"}},
+			Request:      parsedReq,
+			DecodedNonce: parsedReq.Nonce,
+		}
+	}
+
+	privKey, err := skadnetwork.ParsePrivateKey(privTrimmed)
+	if err != nil {
+		return SignWebAdResponse{
+			ErrorKind:    "invalid_private_key",
+			ErrorMessage: err.Error(),
+			Issues:       []skadnetwork.FieldIssue{{Field: "private_key", Message: err.Error()}},
+			Request:      parsedReq,
+			DecodedNonce: parsedReq.Nonce,
+		}
+	}
+
+	signer, err := skadnetwork.NewSigner(privKey)
+	if err != nil {
+		return SignWebAdResponse{
+			ErrorKind:    "invalid_private_key",
+			ErrorMessage: err.Error(),
+			Issues:       []skadnetwork.FieldIssue{{Field: "private_key", Message: err.Error()}},
+			Request:      parsedReq,
+			DecodedNonce: parsedReq.Nonce,
+		}
+	}
+
+	webResp, err := signer.SignWebAd(imp)
+	if err != nil {
+		resp := SignWebAdResponse{
+			ErrorKind:    classifyError(err),
+			ErrorMessage: err.Error(),
+			Request:      parsedReq,
+			DecodedNonce: parsedReq.Nonce,
+		}
+		var valErr *skadnetwork.ValidationError
+		if errors.As(err, &valErr) {
+			resp.Issues = valErr.Issues
+		}
+		return resp
+	}
+
+	signable := webResp.SignableString()
+	return SignWebAdResponse{
+		Valid:          true,
+		Request:        parsedReq,
+		DecodedNonce:   parsedReq.Nonce,
+		WebAdResponse:  webResp,
+		SignableString: signable,
+		SignableParts:  strings.Split(signable, "\u2063"),
+	}
+}
+
+// VerifyWebAdJSON parses an Apple SKAdNetwork 4.0 WebAdResponse JSON payload
+// and verifies its signature against the provided NIST P-256 public key.
+func VerifyWebAdJSON(reqJSON string) string {
+	var req VerifyWebAdRequest
+	if err := json.Unmarshal([]byte(reqJSON), &req); err != nil {
+		return mustMarshal(VerifyWebAdResponse{
+			ErrorKind:    "invalid_request",
+			ErrorMessage: err.Error(),
+		})
+	}
+	return mustMarshal(VerifyWebAd(req))
+}
+
+// VerifyWebAd parses and verifies a WebAdResponse JSON payload.
+func VerifyWebAd(req VerifyWebAdRequest) VerifyWebAdResponse {
+	webResp, err := skadnetwork.ParseWebAdResponseString(req.Payload)
+	if err != nil {
+		resp := VerifyWebAdResponse{
+			ErrorKind:    classifyError(err),
+			ErrorMessage: err.Error(),
+		}
+		var valErr *skadnetwork.ValidationError
+		if errors.As(err, &valErr) {
+			resp.Issues = valErr.Issues
+		}
+		return resp
+	}
+
+	signable := webResp.SignableString()
+	parts := strings.Split(signable, "\u2063")
+
+	pubTrimmed := strings.TrimSpace(req.PublicKey)
+	if pubTrimmed == "" {
+		return VerifyWebAdResponse{
+			ErrorKind:      "invalid_public_key",
+			ErrorMessage:   "public key is required to verify a web ad response",
+			Issues:         []skadnetwork.FieldIssue{{Field: "public_key", Message: "provide a NIST P-256 public key (PEM or Base64 DER)"}},
+			WebAdResponse:  webResp,
+			SignableString: signable,
+			SignableParts:  parts,
+		}
+	}
+
+	pubKey, err := skadnetwork.ParsePublicKey(pubTrimmed)
+	if err != nil {
+		return VerifyWebAdResponse{
+			ErrorKind:      "invalid_public_key",
+			ErrorMessage:   err.Error(),
+			Issues:         []skadnetwork.FieldIssue{{Field: "public_key", Message: err.Error()}},
+			WebAdResponse:  webResp,
+			SignableString: signable,
+			SignableParts:  parts,
+		}
+	}
+
+	if err := skadnetwork.VerifyWebAdResponse(webResp, pubKey); err != nil {
+		resp := VerifyWebAdResponse{
+			ErrorKind:      classifyError(err),
+			ErrorMessage:   err.Error(),
+			WebAdResponse:  webResp,
+			SignableString: signable,
+			SignableParts:  parts,
+		}
+		var valErr *skadnetwork.ValidationError
+		if errors.As(err, &valErr) {
+			resp.Issues = valErr.Issues
+		}
+		return resp
+	}
+
+	return VerifyWebAdResponse{
+		Valid:          true,
+		WebAdResponse:  webResp,
+		SignableString: signable,
+		SignableParts:  parts,
+	}
+}
+
+// EncodeWebAdNonceJSON encodes a hyphenated UUID into a 22-character Base64URL source_nonce.
+func EncodeWebAdNonceJSON(uuid string) string {
+	encoded, err := skadnetwork.EncodeWebAdNonce(strings.TrimSpace(uuid))
+	if err != nil {
+		return mustMarshal(NonceEncodeResponse{ErrorMessage: err.Error()})
+	}
+	return mustMarshal(NonceEncodeResponse{OK: true, SourceNonce: encoded})
 }
 
 // GenerateKeypairJSON generates a fresh NIST P-256 ECDSA keypair (PKCS#8 PEM private key

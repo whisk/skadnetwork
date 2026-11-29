@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SKAdNetwork Postback Validator &amp; Impression Signer — Online Playground</title>
-  <meta name="description" content="Validate Apple SKAdNetwork (SKAN 2.0–4.0) install-validation postbacks and sign or verify ad impressions (2.1–4.0) locally in your browser via Go WebAssembly.">
+  <meta name="description" content="Validate Apple SKAdNetwork (2.0–4.0) postbacks, sign or verify ad impressions (2.1–4.0), and test SKAdNetwork 4.0 attributable web ads locally in your browser via Go WebAssembly.">
   <style>
     :root {
       color-scheme: light dark;
@@ -74,7 +74,7 @@
     }
 
     .container {
-      max-width: 940px;
+      max-width: 960px;
       margin: 0 auto;
       padding: 28px 20px 64px;
     }
@@ -112,7 +112,7 @@
       margin: 6px 0 0;
       color: var(--muted);
       font-size: 0.93rem;
-      max-width: 680px;
+      max-width: 700px;
     }
 
     .nav-links {
@@ -135,14 +135,15 @@
       border-color: var(--accent);
     }
 
-    /* Mode Tabs */
+    /* Top-level Mode Tabs */
     .mode-tabs {
       display: inline-flex;
+      flex-wrap: wrap;
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 3px;
       background: var(--surface-subtle);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       gap: 3px;
     }
 
@@ -165,6 +166,38 @@
       background: var(--surface);
       color: var(--text);
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Sub-tabs anchored at the top of the Impression card */
+    .sub-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin: -6px -18px 16px;
+      padding: 0 18px 12px;
+    }
+
+    .sub-tab {
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .sub-tab:hover:not(.active) {
+      color: var(--text);
+      background: var(--surface-subtle);
+    }
+
+    .sub-tab.active {
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      border-color: var(--accent);
     }
 
     .presets {
@@ -240,7 +273,7 @@
       align-items: center;
     }
 
-    textarea, input[type="text"] {
+    textarea, input[type="text"], input[type="number"] {
       width: 100%;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.9rem;
@@ -249,7 +282,7 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 14px;
+      padding: 12px 14px;
     }
 
     textarea {
@@ -257,7 +290,7 @@
       tab-size: 2;
     }
 
-    textarea:focus, input[type="text"]:focus {
+    textarea:focus, input[type="text"]:focus, input[type="number"]:focus {
       outline: 2px solid var(--accent);
       outline-offset: -1px;
     }
@@ -266,15 +299,25 @@
       min-height: 430px;
     }
 
+    textarea.json-editor-medium {
+      min-height: 240px;
+    }
+
     textarea.key-editor {
-      min-height: 120px;
+      min-height: 118px;
       font-size: 0.84rem;
       padding: 11px 12px;
     }
 
-    input.sig-input {
-      font-size: 0.85rem;
-      padding: 10px 12px;
+    input.field-input {
+      font-size: 0.86rem;
+      padding: 9px 12px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
     }
 
     .field-label {
@@ -327,29 +370,6 @@
       user-select: none;
     }
 
-    .submode-switch {
-      display: inline-flex;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 2px;
-      background: var(--surface-subtle);
-      gap: 2px;
-    }
-
-    .submode-switch button {
-      border: none;
-      background: transparent;
-      padding: 4px 12px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--muted);
-    }
-
-    .submode-switch button.active {
-      background: var(--surface);
-      color: var(--text);
-    }
-
     .status-banner {
       padding: 14px 18px;
       border-radius: 10px;
@@ -392,6 +412,17 @@
       background: var(--warn-bg);
       border: 1px solid var(--warn-border);
       color: var(--warn-text);
+    }
+
+    .kv-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
     }
 
     .issues-list {
@@ -471,12 +502,9 @@
   <div class="container">
     <header>
       <div>
-        <h1>
-          skadnetwork playground
-          <span class="badge">Go + WebAssembly</span>
-        </h1>
+        <h1>skadnetwork playground</h1>
         <p class="subtitle">
-          Validate Apple SKAdNetwork postbacks (2.0–4.0) and sign or verify ad impressions (2.1–4.0) locally in your browser. Nothing is sent over the network.
+          Validate Apple SKAdNetwork postbacks (2.0–4.0) and sign or verify ad impressions and SKAdNetwork 4.0 attributable web ads (2.1–4.0) locally in your browser. Nothing leaves your device.
         </p>
       </div>
       <nav class="nav-links">
@@ -485,6 +513,7 @@
       </nav>
     </header>
 
+    <!-- Top-level Tabs (always anchored here; everything changed sits strictly below) -->
     <div class="mode-tabs" role="tablist" aria-label="Playground Mode">
       <button type="button" class="mode-tab active" data-mode="postback" role="tab" aria-selected="true">
         Validate Postback (2.0–4.0)
@@ -494,32 +523,20 @@
       </button>
     </div>
 
-    <!-- Presets for Postback mode -->
-    <div class="presets" id="postbackPresets">
-      <span class="presets-label">Presets:</span>
-      <button type="button" data-preset="v40" class="active">SKAN 4.0 (Fine)</button>
-      <button type="button" data-preset="v40Coarse">SKAN 4.0 (Coarse)</button>
-      <button type="button" data-preset="v30">SKAN 3.0</button>
-      <button type="button" data-preset="v21">SKAN 2.1</button>
-      <button type="button" data-preset="v20P192">SKAN 2.0 (P-192 Test Key)</button>
-      <button type="button" data-preset="tampered">Invalid: Tampered Non-Winning</button>
-      <button type="button" data-preset="badSig">Invalid: Bad Signature</button>
-    </div>
-
-    <!-- Presets for Impression mode -->
-    <div class="presets hidden" id="impressionPresets">
-      <span class="presets-label">Presets:</span>
-      <button type="button" data-imp-preset="imp40App" class="active">SKAN 4.0 In-App</button>
-      <button type="button" data-imp-preset="imp40Web">SKAN 4.0 Web Ad</button>
-      <button type="button" data-imp-preset="imp40View">SKAN 4.0 View-Through</button>
-      <button type="button" data-imp-preset="imp30">SKAN 3.0</button>
-      <button type="button" data-imp-preset="imp21">SKAN 2.1</button>
-      <button type="button" data-imp-preset="impInvalid">Invalid: Uppercase &amp; Bad Fidelity</button>
-    </div>
-
     <div class="stack">
-      <!-- Postback Input Card -->
+      <!-- TAB 1: Postback Validator -->
       <section id="postbackInputCard" class="card">
+        <div class="presets" id="postbackPresets">
+          <span class="presets-label">Presets:</span>
+          <button type="button" data-preset="v40" class="active">SKAN 4.0 (Fine)</button>
+          <button type="button" data-preset="v40Coarse">SKAN 4.0 (Coarse)</button>
+          <button type="button" data-preset="v30">SKAN 3.0</button>
+          <button type="button" data-preset="v21">SKAN 2.1</button>
+          <button type="button" data-preset="v20P192">SKAN 2.0 (P-192 Test Key)</button>
+          <button type="button" data-preset="tampered">Invalid: Tampered Non-Winning</button>
+          <button type="button" data-preset="badSig">Invalid: Bad Signature</button>
+        </div>
+
         <div class="card-header">
           <h2 class="card-title">Install-Validation Postback JSON</h2>
           <div class="toolbar">
@@ -559,68 +576,181 @@
         </div>
       </section>
 
-      <!-- Impression Input Card -->
+      <!-- TAB 2: Sign / Verify Impression (includes SKAN 4.0 Web Ads sub-tabs) -->
       <section id="impressionInputCard" class="card hidden">
-        <div class="card-header">
-          <div class="toolbar">
-            <h2 class="card-title" style="margin-right: 6px;">Ad Impression JSON</h2>
-            <div class="submode-switch" role="group" aria-label="Impression Action">
-              <button type="button" data-imp-action="sign" class="active">Sign</button>
-              <button type="button" data-imp-action="verify">Verify Signature</button>
+        <!-- Sub-tabs anchored at the top of the card; all presets & editors change strictly below -->
+        <div class="sub-tabs" role="tablist" aria-label="Impression Action">
+          <button type="button" class="sub-tab active" data-imp-sub="sign" role="tab" aria-selected="true">
+            Sign Impression
+          </button>
+          <button type="button" class="sub-tab" data-imp-sub="verify" role="tab" aria-selected="false">
+            Verify Impression
+          </button>
+          <button type="button" class="sub-tab" data-imp-sub="webad-sign" role="tab" aria-selected="false">
+            Web Ad Request (4.0)
+          </button>
+          <button type="button" class="sub-tab" data-imp-sub="webad-verify" role="tab" aria-selected="false">
+            Verify Web Ad Response (4.0)
+          </button>
+        </div>
+
+        <!-- SUB-TAB 1 & 2: Impression Sign / Verify -->
+        <div id="impStandardPane">
+          <div class="presets" id="impressionPresets">
+            <span class="presets-label">Presets:</span>
+            <button type="button" data-imp-preset="imp40App" class="active">SKAN 4.0 In-App</button>
+            <button type="button" data-imp-preset="imp40Web">SKAN 4.0 Web Ad</button>
+            <button type="button" data-imp-preset="imp40View">SKAN 4.0 View-Through</button>
+            <button type="button" data-imp-preset="imp30">SKAN 3.0</button>
+            <button type="button" data-imp-preset="imp21">SKAN 2.1</button>
+            <button type="button" data-imp-preset="impInvalid">Invalid: Uppercase &amp; Bad Fidelity</button>
+          </div>
+
+          <div class="card-header">
+            <h2 class="card-title">Ad Impression JSON (<code>snake_case</code>)</h2>
+            <div class="toolbar">
+              <button type="button" id="freshNonceBtn" title="Set a new lowercase UUID v4 nonce and current Unix millisecond timestamp">Fresh Nonce &amp; Timestamp</button>
+              <button type="button" id="formatImpressionBtn">Format JSON</button>
             </div>
           </div>
-          <div class="toolbar">
-            <button type="button" id="freshNonceBtn" title="Set a new lowercase UUID v4 nonce and current Unix millisecond timestamp">Fresh Nonce &amp; Timestamp</button>
-            <button type="button" id="formatImpressionBtn">Format JSON</button>
-          </div>
-        </div>
-        <textarea id="impressionPayload" class="json-editor" rows="16" spellcheck="false" aria-label="SKAdNetwork Ad Impression JSON"></textarea>
+          <textarea id="impressionPayload" class="json-editor" rows="16" spellcheck="false" aria-label="SKAdNetwork Ad Impression JSON"></textarea>
 
-        <!-- Sign Key Box -->
-        <div id="impressionSignControls" class="options">
-          <div>
-            <div class="card-header" style="margin-bottom: 6px;">
-              <label class="field-label" for="impressionPrivateKey" style="margin-bottom: 0;">
-                Ad Network Private Key (NIST P-256)
-                <span class="field-hint">— PKCS#8 or SEC 1, PEM or Base64 DER</span>
-              </label>
-              <div class="toolbar">
-                <button type="button" id="genKeypairBtn">Generate New Test Keypair</button>
+          <!-- Sign Key Controls -->
+          <div id="impressionSignControls" class="options">
+            <div>
+              <div class="card-header" style="margin-bottom: 6px;">
+                <label class="field-label" for="impressionPrivateKey" style="margin-bottom: 0;">
+                  Ad Network Private Key (NIST P-256)
+                  <span class="field-hint">— PKCS#8 or SEC 1, PEM or Base64 DER</span>
+                </label>
+                <div class="toolbar">
+                  <button type="button" id="genKeypairBtn">Generate New Test Keypair</button>
+                </div>
               </div>
+              <textarea id="impressionPrivateKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PRIVATE KEY-----, -----BEGIN EC PRIVATE KEY-----, or Base64 DER..."></textarea>
             </div>
-            <textarea id="impressionPrivateKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PRIVATE KEY-----, -----BEGIN EC PRIVATE KEY-----, or Base64 DER..."></textarea>
+
+            <details id="derivedPubDetails">
+              <summary>Matching Test Public Key (SPKI for Apple registration / verification)</summary>
+              <div style="margin-top: 8px;">
+                <pre id="derivedPubOut" class="code-out"></pre>
+              </div>
+            </details>
           </div>
 
-          <details id="derivedPubDetails">
-            <summary>Matching Test Public Key (SPKI for Apple registration / verification)</summary>
-            <div style="margin-top: 8px;">
-              <pre id="derivedPubOut" class="code-out"></pre>
+          <!-- Verify Signature + Public Key Controls -->
+          <div id="impressionVerifyControls" class="options hidden">
+            <div>
+              <label class="field-label" for="impressionSigInput">
+                Impression Signature
+                <span class="field-hint">— Base64-encoded ASN.1 DER ECDSA signature</span>
+              </label>
+              <input type="text" id="impressionSigInput" class="field-input" spellcheck="false" placeholder="MEUCIQD...">
             </div>
-          </details>
-        </div>
-
-        <!-- Verify Signature + Public Key Box -->
-        <div id="impressionVerifyControls" class="options hidden">
-          <div>
-            <label class="field-label" for="impressionSigInput">
-              Impression Signature
-              <span class="field-hint">— Base64-encoded ASN.1 DER ECDSA signature</span>
-            </label>
-            <input type="text" id="impressionSigInput" class="sig-input" spellcheck="false" placeholder="MEUCIQD...">
-          </div>
-          <div>
-            <div class="card-header" style="margin-bottom: 6px;">
-              <label class="field-label" for="impressionVerifyPubKey" style="margin-bottom: 0;">
+            <div>
+              <label class="field-label" for="impressionVerifyPubKey">
                 Ad Network Public Key (NIST P-256)
                 <span class="field-hint">— SPKI PEM or Base64 DER</span>
               </label>
+              <textarea id="impressionVerifyPubKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PUBLIC KEY----- or Base64 SPKI DER..."></textarea>
             </div>
-            <textarea id="impressionVerifyPubKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PUBLIC KEY----- or Base64 SPKI DER..."></textarea>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 3: Safari Web Ad Request -> Signed WebAdResponse -->
+        <div id="webadSignPane" class="hidden">
+          <div class="presets" id="webadPresets">
+            <span class="presets-label">Presets:</span>
+            <button type="button" data-webad-preset="reqValid" class="active">Safari Request (4.0)</button>
+            <button type="button" data-webad-preset="reqBadNonce">Invalid: Bad source_nonce</button>
+            <button type="button" data-webad-preset="reqLeadingZero">Invalid: Leading-Zero source_identifier</button>
+          </div>
+
+          <div class="card-header">
+            <h2 class="card-title">
+              Safari <code>AdImpressionRequest</code> JSON
+              <span class="field-hint" style="font-size: 0.82rem;">— POSTed to <code>/.well-known/skadnetwork/get-signed-payload</code></span>
+            </h2>
+            <div class="toolbar">
+              <button type="button" id="freshWebAdNonceBtn" title="Generate a fresh UUID and encode it to Base64URL source_nonce">Fresh source_nonce &amp; Timestamp</button>
+              <button type="button" id="formatWebAdReqBtn">Format JSON</button>
+            </div>
+          </div>
+          <textarea id="webadRequestPayload" class="json-editor-medium" rows="9" spellcheck="false" aria-label="Safari AdImpressionRequest JSON"></textarea>
+
+          <div id="decodedNonceStrip" class="kv-strip hidden" style="margin-top: 12px;">
+            <span><strong>Decoded <code>req.Nonce</code> (UUID):</strong> <code id="decodedNonceVal"></code></span>
+            <span><strong><code>source_domain</code>:</strong> <code id="decodedDomainVal"></code></span>
+          </div>
+
+          <div class="options">
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="webadNetworkId"><code>ad_network_id</code></label>
+                <input type="text" id="webadNetworkId" class="field-input" value="example123.skadnetwork" spellcheck="false">
+              </div>
+              <div>
+                <label class="field-label" for="webadSourceId"><code>source_identifier</code> <span class="field-hint">(0–9999)</span></label>
+                <input type="text" id="webadSourceId" class="field-input" value="3120" spellcheck="false">
+              </div>
+              <div>
+                <label class="field-label" for="webadItunesId"><code>itunes_item_id</code></label>
+                <input type="number" id="webadItunesId" class="field-input" value="525463029">
+              </div>
+              <div>
+                <label class="field-label" for="webadTimestamp"><code>timestamp</code> <span class="field-hint">(Unix ms)</span></label>
+                <input type="number" id="webadTimestamp" class="field-input" value="1676057605705">
+              </div>
+            </div>
+
+            <div>
+              <div class="card-header" style="margin-bottom: 6px;">
+                <label class="field-label" for="webadPrivateKey" style="margin-bottom: 0;">
+                  Ad Network Private Key (NIST P-256)
+                  <span class="field-hint">— PKCS#8 or SEC 1, PEM or Base64 DER</span>
+                </label>
+                <div class="toolbar">
+                  <button type="button" id="genWebAdKeypairBtn">Generate New Test Keypair</button>
+                </div>
+              </div>
+              <textarea id="webadPrivateKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PRIVATE KEY-----, -----BEGIN EC PRIVATE KEY-----, or Base64 DER..."></textarea>
+            </div>
+
+            <details id="webadDerivedPubDetails">
+              <summary>Matching Test Public Key (SPKI for Apple registration / verification)</summary>
+              <div style="margin-top: 8px;">
+                <pre id="webadDerivedPubOut" class="code-out"></pre>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 4: Verify Signed WebAdResponse -->
+        <div id="webadVerifyPane" class="hidden">
+          <div class="card-header">
+            <h2 class="card-title">
+              Signed <code>AdImpressionResponse</code> JSON
+              <span class="field-hint" style="font-size: 0.82rem;">— Apple <code>snake_case</code> response containing <code>signature</code></span>
+            </h2>
+            <div class="toolbar">
+              <button type="button" id="formatWebAdRespBtn">Format JSON</button>
+            </div>
+          </div>
+          <textarea id="webadResponsePayload" class="json-editor" rows="16" spellcheck="false" aria-label="Signed WebAdResponse JSON"></textarea>
+
+          <div class="options">
+            <div>
+              <label class="field-label" for="webadVerifyPubKey">
+                Ad Network Public Key (NIST P-256)
+                <span class="field-hint">— SPKI PEM or Base64 DER</span>
+              </label>
+              <textarea id="webadVerifyPubKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PUBLIC KEY----- or Base64 SPKI DER..."></textarea>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Results Section (Shared single-column flow) -->
+      <!-- Shared Results Stack -->
       <div id="statusBanner" class="status-banner loading">
         <p class="status-title" id="statusTitle">Loading Go WebAssembly runtime…</p>
         <p class="status-meta" id="statusMeta">Initializing validator and signer</p>
@@ -644,6 +774,17 @@
           </div>
         </div>
         <div id="signatureOut" class="signature-box"></div>
+      </div>
+
+      <div id="webAdRespCard" class="card hidden">
+        <div class="card-header">
+          <h2 class="card-title">Apple <code>WebAdResponse</code> JSON (<code>AdImpressionResponse</code>)</h2>
+          <div class="toolbar">
+            <button type="button" id="sendWebAdToVerifyBtn">Verify This Response →</button>
+            <button type="button" id="copyWebAdRespBtn">Copy JSON</button>
+          </div>
+        </div>
+        <pre id="webAdRespOut" class="code-out"></pre>
       </div>
 
       <div id="signableCard" class="card hidden">
@@ -791,62 +932,92 @@
     const IMPRESSION_PRESETS = {
       imp40App: {
         "version": "4.0",
-        "ad-network-id": "example123.skadnetwork",
-        "source-identifier": "5239",
-        "itunes-item-id": 525463029,
+        "ad_network_id": "example123.skadnetwork",
+        "source_identifier": "5239",
+        "itunes_item_id": 525463029,
         "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
-        "source-app-id": 1234567891,
-        "fidelity-type": 1,
+        "source_app_id": 1234567891,
+        "fidelity_type": 1,
         "timestamp": 1672531199000
       },
       imp40Web: {
         "version": "4.0",
-        "ad-network-id": "example123.skadnetwork",
-        "source-identifier": "5239",
-        "itunes-item-id": 525463029,
-        "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e31",
-        "source-domain": "ads.example.com",
-        "fidelity-type": 1,
-        "timestamp": 1672531199000
+        "ad_network_id": "example123.skadnetwork",
+        "source_identifier": "3120",
+        "itunes_item_id": 525463029,
+        "nonce": "b7c9da2b-15c7-4f3b-9326-135f9630033d",
+        "source_domain": "example.com",
+        "fidelity_type": 1,
+        "timestamp": 1676057605705
       },
       imp40View: {
         "version": "4.0",
-        "ad-network-id": "example123.skadnetwork",
-        "source-identifier": "42",
-        "itunes-item-id": 525463029,
+        "ad_network_id": "example123.skadnetwork",
+        "source_identifier": "42",
+        "itunes_item_id": 525463029,
         "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e32",
-        "source-app-id": 1234567891,
-        "fidelity-type": 0,
+        "source_app_id": 1234567891,
+        "fidelity_type": 0,
         "timestamp": 1672531199000
       },
       imp30: {
         "version": "3.0",
-        "ad-network-id": "example123.skadnetwork",
-        "campaign-id": 42,
-        "itunes-item-id": 525463029,
+        "ad_network_id": "example123.skadnetwork",
+        "campaign_id": 42,
+        "itunes_item_id": 525463029,
         "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
-        "source-app-id": 1234567891,
-        "fidelity-type": 1,
+        "source_app_id": 1234567891,
+        "fidelity_type": 1,
         "timestamp": 1594406343000
       },
       imp21: {
         "version": "2.1",
-        "ad-network-id": "example123.skadnetwork",
-        "campaign-id": 42,
-        "itunes-item-id": 525463029,
+        "ad_network_id": "example123.skadnetwork",
+        "campaign_id": 42,
+        "itunes_item_id": 525463029,
         "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
-        "source-app-id": 1234567891,
+        "source_app_id": 1234567891,
         "timestamp": 1594406341000
       },
       impInvalid: {
         "version": "4.0",
-        "ad-network-id": "Example123.skadnetwork",
-        "source-identifier": "5239",
-        "itunes-item-id": 525463029,
+        "ad_network_id": "Example123.skadnetwork",
+        "source_identifier": "5239",
+        "itunes_item_id": 525463029,
         "nonce": "6AAFB7A5-0170-41B5-BBE4-FE71DEDF1E30",
-        "source-domain": "ads.example.com",
-        "fidelity-type": 0,
+        "source_domain": "example.com",
+        "fidelity_type": 0,
         "timestamp": 1672531199000
+      }
+    };
+
+    const WEBAD_PRESETS = {
+      reqValid: {
+        sourceIdentifier: "3120",
+        request: {
+          "version": "4.0",
+          "source_domain": "example.com",
+          "source_engagement_type": "click_to_App_Store",
+          "source_nonce": "t8naKxXHTzuTJhNfljADPQ"
+        }
+      },
+      reqBadNonce: {
+        sourceIdentifier: "3120",
+        request: {
+          "version": "4.0",
+          "source_domain": "example.com",
+          "source_engagement_type": "click_to_App_Store",
+          "source_nonce": "not-a-16-byte-uuid"
+        }
+      },
+      reqLeadingZero: {
+        sourceIdentifier: "0042",
+        request: {
+          "version": "4.0",
+          "source_domain": "example.com",
+          "source_engagement_type": "click_to_App_Store",
+          "source_nonce": "t8naKxXHTzuTJhNfljADPQ"
+        }
       }
     };
 
@@ -859,11 +1030,16 @@
       invalid_private_key: "Invalid Private Key"
     };
 
-    // DOM Elements
-    const postbackPresetsEl = document.getElementById("postbackPresets");
-    const impressionPresetsEl = document.getElementById("impressionPresets");
+    // DOM references
     const postbackInputCardEl = document.getElementById("postbackInputCard");
     const impressionInputCardEl = document.getElementById("impressionInputCard");
+    const postbackPresetsEl = document.getElementById("postbackPresets");
+    const impressionPresetsEl = document.getElementById("impressionPresets");
+    const webadPresetsEl = document.getElementById("webadPresets");
+
+    const impStandardPaneEl = document.getElementById("impStandardPane");
+    const webadSignPaneEl = document.getElementById("webadSignPane");
+    const webadVerifyPaneEl = document.getElementById("webadVerifyPane");
 
     const postbackPayloadEl = document.getElementById("postbackPayload");
     const permissiveEl = document.getElementById("permissive");
@@ -881,6 +1057,20 @@
     const impressionSigInputEl = document.getElementById("impressionSigInput");
     const impressionVerifyPubKeyEl = document.getElementById("impressionVerifyPubKey");
 
+    const webadRequestPayloadEl = document.getElementById("webadRequestPayload");
+    const decodedNonceStripEl = document.getElementById("decodedNonceStrip");
+    const decodedNonceValEl = document.getElementById("decodedNonceVal");
+    const decodedDomainValEl = document.getElementById("decodedDomainVal");
+    const webadNetworkIdEl = document.getElementById("webadNetworkId");
+    const webadSourceIdEl = document.getElementById("webadSourceId");
+    const webadItunesIdEl = document.getElementById("webadItunesId");
+    const webadTimestampEl = document.getElementById("webadTimestamp");
+    const webadPrivateKeyEl = document.getElementById("webadPrivateKey");
+    const webadDerivedPubDetailsEl = document.getElementById("webadDerivedPubDetails");
+    const webadDerivedPubOutEl = document.getElementById("webadDerivedPubOut");
+    const webadResponsePayloadEl = document.getElementById("webadResponsePayload");
+    const webadVerifyPubKeyEl = document.getElementById("webadVerifyPubKey");
+
     const statusBannerEl = document.getElementById("statusBanner");
     const statusTitleEl = document.getElementById("statusTitle");
     const statusMetaEl = document.getElementById("statusMeta");
@@ -889,6 +1079,8 @@
     const issuesListEl = document.getElementById("issuesList");
     const signatureResultCardEl = document.getElementById("signatureResultCard");
     const signatureOutEl = document.getElementById("signatureOut");
+    const webAdRespCardEl = document.getElementById("webAdRespCard");
+    const webAdRespOutEl = document.getElementById("webAdRespOut");
     const signableCardEl = document.getElementById("signableCard");
     const signableTokensEl = document.getElementById("signableTokens");
     const parsedCardEl = document.getElementById("parsedCard");
@@ -898,11 +1090,12 @@
     const extraOutEl = document.getElementById("extraOut");
 
     let wasmReady = false;
-    let activeMode = "postback";       // "postback" | "impression"
-    let activeImpAction = "sign";      // "sign" | "verify"
+    let activeMode = "postback";   // "postback" | "impression"
+    let activeImpSub = "sign";     // "sign" | "verify" | "webad-sign" | "webad-verify"
     let lastSignable = "";
     let lastGeneratedSig = "";
-    let lastTestKeypair = null;        // { privateKeyPEM, publicKeyPEM, publicKeyBase64 }
+    let lastWebAdResponseJSON = "";
+    let lastTestKeypair = null;
 
     function setMode(mode) {
       activeMode = mode;
@@ -911,46 +1104,93 @@
         tab.classList.toggle("active", isCurrent);
         tab.setAttribute("aria-selected", String(isCurrent));
       });
-      postbackPresetsEl.classList.toggle("hidden", mode !== "postback");
       postbackInputCardEl.classList.toggle("hidden", mode !== "postback");
-      impressionPresetsEl.classList.toggle("hidden", mode !== "impression");
       impressionInputCardEl.classList.toggle("hidden", mode !== "impression");
       evaluateCurrent();
     }
 
-    function setImpAction(action) {
-      activeImpAction = action;
-      document.querySelectorAll("[data-imp-action]").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.impAction === action);
+    function setImpSub(sub) {
+      activeImpSub = sub;
+      document.querySelectorAll(".sub-tab").forEach(tab => {
+        const isCurrent = tab.dataset.impSub === sub;
+        tab.classList.toggle("active", isCurrent);
+        tab.setAttribute("aria-selected", String(isCurrent));
       });
-      impressionSignControlsEl.classList.toggle("hidden", action !== "sign");
-      impressionVerifyControlsEl.classList.toggle("hidden", action !== "verify");
+
+      const isStandard = sub === "sign" || sub === "verify";
+      impStandardPaneEl.classList.toggle("hidden", !isStandard);
+      impressionSignControlsEl.classList.toggle("hidden", sub !== "sign");
+      impressionVerifyControlsEl.classList.toggle("hidden", sub !== "verify");
+      webadSignPaneEl.classList.toggle("hidden", sub !== "webad-sign");
+      webadVerifyPaneEl.classList.toggle("hidden", sub !== "webad-verify");
       evaluateCurrent();
     }
 
     function generateNewTestKeypair() {
-      if (!wasmReady) return;
+      if (!wasmReady || typeof window.skadnetworkGenerateKeypair !== "function") return;
       const kp = JSON.parse(window.skadnetworkGenerateKeypair());
       if (!kp.ok) return;
       lastTestKeypair = kp;
       impressionPrivateKeyEl.value = kp.privateKeyPEM;
       impressionVerifyPubKeyEl.value = kp.publicKeyBase64;
-      derivedPubOutEl.textContent =
+      webadPrivateKeyEl.value = kp.privateKeyPEM;
+      webadVerifyPubKeyEl.value = kp.publicKeyBase64;
+      const pubText =
         "# Base64 SPKI DER (Apple ad network registration format)\n" +
         kp.publicKeyBase64 +
         "\n\n# SPKI PEM\n" +
         kp.publicKeyPEM;
+      derivedPubOutEl.textContent = pubText;
       derivedPubDetailsEl.classList.remove("hidden");
+      webadDerivedPubOutEl.textContent = pubText;
+      webadDerivedPubDetailsEl.classList.remove("hidden");
+    }
+
+    function seedVerifyDefaults() {
+      if (!wasmReady || !lastTestKeypair) return;
+      if (!impressionSigInputEl.value.trim()) {
+        const impSign = JSON.parse(window.skadnetworkSignImpression(JSON.stringify({
+          payload: impressionPayloadEl.value,
+          privateKey: lastTestKeypair.privateKeyPEM
+        })));
+        if (impSign.valid && impSign.signature) {
+          impressionSigInputEl.value = impSign.signature;
+        }
+      }
+      if (!webadResponsePayloadEl.value.trim()) {
+        const webSign = JSON.parse(window.skadnetworkSignWebAd(JSON.stringify({
+          requestPayload: webadRequestPayloadEl.value,
+          adNetworkId: webadNetworkIdEl.value,
+          sourceIdentifier: webadSourceIdEl.value,
+          itunesItemId: Number(webadItunesIdEl.value) || 0,
+          timestamp: Number(webadTimestampEl.value) || 0,
+          privateKey: lastTestKeypair.privateKeyPEM
+        })));
+        if (webSign.valid && webSign.webAdResponse) {
+          webadResponsePayloadEl.value = JSON.stringify(webSign.webAdResponse, null, 2);
+        }
+      }
     }
 
     function evaluateCurrent() {
       if (!wasmReady) return;
       if (activeMode === "postback") {
         runPostbackValidation();
-      } else if (activeImpAction === "sign") {
-        runImpressionSign();
-      } else {
-        runImpressionVerify();
+        return;
+      }
+      switch (activeImpSub) {
+        case "sign":
+          runImpressionSign();
+          break;
+        case "verify":
+          runImpressionVerify();
+          break;
+        case "webad-sign":
+          runWebAdSign();
+          break;
+        case "webad-verify":
+          runWebAdVerify();
+          break;
       }
     }
 
@@ -966,6 +1206,7 @@
       })));
 
       signatureResultCardEl.classList.add("hidden");
+      webAdRespCardEl.classList.add("hidden");
 
       const notices = [];
       if (res.signatureSkipped) {
@@ -986,10 +1227,7 @@
               : `Schema and Apple ${curve} ECDSA signature verified`
         );
       } else {
-        setBanner(false,
-          ERROR_LABELS[res.errorKind] || "Validation Failed",
-          formatIssueSummary(res)
-        );
+        setBanner(false, ERROR_LABELS[res.errorKind] || "Validation Failed", formatIssueSummary(res));
       }
 
       renderIssues(res.valid ? [] : res.issues);
@@ -999,7 +1237,6 @@
     }
 
     function runImpressionSign() {
-      // Hide derived test key box if the user pasted a different private key
       const matchesTestKey = lastTestKeypair &&
         impressionPrivateKeyEl.value.trim() === lastTestKeypair.privateKeyPEM;
       derivedPubDetailsEl.classList.toggle("hidden", !matchesTestKey);
@@ -1019,17 +1256,29 @@
         lastGeneratedSig = res.signature;
         signatureOutEl.textContent = res.signature;
         signatureResultCardEl.classList.remove("hidden");
-        setBanner(true,
-          `Signed SKAdNetwork ${res.impression.version} ad impression`,
-          "Impression schema validated and ECDSA-SHA256 (NIST P-256) signature generated"
-        );
+
+        if (res.webAdResponse) {
+          lastWebAdResponseJSON = JSON.stringify(res.webAdResponse, null, 2);
+          webAdRespOutEl.textContent = lastWebAdResponseJSON;
+          webAdRespCardEl.classList.remove("hidden");
+          setBanner(true,
+            `Signed SKAdNetwork ${res.impression.version} web ad impression`,
+            "Signed with Signer.SignWebAd — ready-to-return Apple WebAdResponse JSON generated below"
+          );
+        } else {
+          lastWebAdResponseJSON = "";
+          webAdRespCardEl.classList.add("hidden");
+          setBanner(true,
+            `Signed SKAdNetwork ${res.impression.version} ad impression`,
+            "Impression schema validated and ECDSA-SHA256 (NIST P-256) signature generated"
+          );
+        }
       } else {
         lastGeneratedSig = "";
+        lastWebAdResponseJSON = "";
         signatureResultCardEl.classList.add("hidden");
-        setBanner(false,
-          ERROR_LABELS[res.errorKind] || "Signing Failed",
-          formatIssueSummary(res)
-        );
+        webAdRespCardEl.classList.add("hidden");
+        setBanner(false, ERROR_LABELS[res.errorKind] || "Signing Failed", formatIssueSummary(res));
       }
 
       renderIssues(res.valid ? [] : res.issues);
@@ -1045,6 +1294,7 @@
       })));
 
       signatureResultCardEl.classList.add("hidden");
+      webAdRespCardEl.classList.add("hidden");
       extraCardEl.classList.add("hidden");
       renderNotice([]);
 
@@ -1054,15 +1304,86 @@
           "Impression schema and NIST P-256 ECDSA signature match"
         );
       } else {
-        setBanner(false,
-          ERROR_LABELS[res.errorKind] || "Verification Failed",
-          formatIssueSummary(res)
-        );
+        setBanner(false, ERROR_LABELS[res.errorKind] || "Verification Failed", formatIssueSummary(res));
       }
 
       renderIssues(res.valid ? [] : res.issues);
       renderSignable(res.signableString, res.signableParts);
       renderParsed(res.valid ? res.impression : null, "Parsed *skadnetwork.Impression");
+    }
+
+    function runWebAdSign() {
+      const matchesTestKey = lastTestKeypair &&
+        webadPrivateKeyEl.value.trim() === lastTestKeypair.privateKeyPEM;
+      webadDerivedPubDetailsEl.classList.toggle("hidden", !matchesTestKey);
+
+      const res = JSON.parse(window.skadnetworkSignWebAd(JSON.stringify({
+        requestPayload: webadRequestPayloadEl.value,
+        adNetworkId: webadNetworkIdEl.value,
+        sourceIdentifier: webadSourceIdEl.value,
+        itunesItemId: Number(webadItunesIdEl.value) || 0,
+        timestamp: Number(webadTimestampEl.value) || 0,
+        privateKey: webadPrivateKeyEl.value
+      })));
+
+      signatureResultCardEl.classList.add("hidden");
+      extraCardEl.classList.add("hidden");
+
+      if (res.request && res.decodedNonce) {
+        decodedNonceValEl.textContent = res.decodedNonce;
+        decodedDomainValEl.textContent = res.request.source_domain;
+        decodedNonceStripEl.classList.remove("hidden");
+      } else {
+        decodedNonceStripEl.classList.add("hidden");
+      }
+
+      renderNotice(matchesTestKey
+        ? ["Signed using an ephemeral in-browser test P-256 keypair. Paste your own private key above for production testing."]
+        : []
+      );
+
+      if (res.valid && res.webAdResponse) {
+        lastWebAdResponseJSON = JSON.stringify(res.webAdResponse, null, 2);
+        webAdRespOutEl.textContent = lastWebAdResponseJSON;
+        webAdRespCardEl.classList.remove("hidden");
+        setBanner(true,
+          "Signed SKAdNetwork 4.0 WebAdResponse",
+          "Safari AdImpressionRequest parsed, source_nonce decoded, and AdImpressionResponse signed (fidelity_type = 1)"
+        );
+      } else {
+        lastWebAdResponseJSON = "";
+        webAdRespCardEl.classList.add("hidden");
+        setBanner(false, ERROR_LABELS[res.errorKind] || "Web Ad Signing Failed", formatIssueSummary(res));
+      }
+
+      renderIssues(res.valid ? [] : res.issues);
+      renderSignable(res.signableString, res.signableParts);
+      renderParsed(null, "");
+    }
+
+    function runWebAdVerify() {
+      const res = JSON.parse(window.skadnetworkVerifyWebAd(JSON.stringify({
+        payload: webadResponsePayloadEl.value,
+        publicKey: webadVerifyPubKeyEl.value
+      })));
+
+      signatureResultCardEl.classList.add("hidden");
+      webAdRespCardEl.classList.add("hidden");
+      extraCardEl.classList.add("hidden");
+      renderNotice([]);
+
+      if (res.valid && res.webAdResponse) {
+        setBanner(true,
+          "Verified SKAdNetwork 4.0 WebAdResponse",
+          "AdImpressionResponse schema and NIST P-256 ECDSA signature match"
+        );
+      } else {
+        setBanner(false, ERROR_LABELS[res.errorKind] || "Web Ad Verification Failed", formatIssueSummary(res));
+      }
+
+      renderIssues(res.valid ? [] : res.issues);
+      renderSignable(res.signableString, res.signableParts);
+      renderParsed(res.valid ? res.webAdResponse : null, "Parsed *skadnetwork.WebAdResponse");
     }
 
     function setBanner(valid, title, meta) {
@@ -1156,13 +1477,13 @@
       setTimeout(() => { btn.innerHTML = orig; }, 1200);
     }
 
-    // Event Listeners
+    // Event listeners
     document.querySelectorAll(".mode-tab").forEach(tab => {
       tab.addEventListener("click", () => setMode(tab.dataset.mode));
     });
 
-    document.querySelectorAll("[data-imp-action]").forEach(btn => {
-      btn.addEventListener("click", () => setImpAction(btn.dataset.impAction));
+    document.querySelectorAll(".sub-tab").forEach(tab => {
+      tab.addEventListener("click", () => setImpSub(tab.dataset.impSub));
     });
 
     postbackPresetsEl.addEventListener("click", (e) => {
@@ -1174,9 +1495,7 @@
       postbackPublicKeyEl.value = preset.publicKey || "";
       skipSigEl.checked = false;
       if (preset.publicKey) postbackKeyDetailsEl.open = true;
-      postbackPresetsEl.querySelectorAll("button[data-preset]").forEach(b => {
-        b.classList.toggle("active", b === btn);
-      });
+      postbackPresetsEl.querySelectorAll("button[data-preset]").forEach(b => b.classList.toggle("active", b === btn));
       evaluateCurrent();
     });
 
@@ -1186,9 +1505,18 @@
       const preset = IMPRESSION_PRESETS[btn.dataset.impPreset];
       if (!preset) return;
       impressionPayloadEl.value = JSON.stringify(preset, null, 2);
-      impressionPresetsEl.querySelectorAll("button[data-imp-preset]").forEach(b => {
-        b.classList.toggle("active", b === btn);
-      });
+      impressionPresetsEl.querySelectorAll("button[data-imp-preset]").forEach(b => b.classList.toggle("active", b === btn));
+      evaluateCurrent();
+    });
+
+    webadPresetsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-webad-preset]");
+      if (!btn) return;
+      const preset = WEBAD_PRESETS[btn.dataset.webadPreset];
+      if (!preset) return;
+      webadRequestPayloadEl.value = JSON.stringify(preset.request, null, 2);
+      webadSourceIdEl.value = preset.sourceIdentifier;
+      webadPresetsEl.querySelectorAll("button[data-webad-preset]").forEach(b => b.classList.toggle("active", b === btn));
       evaluateCurrent();
     });
 
@@ -1208,24 +1536,35 @@
       });
     });
 
+    [
+      webadRequestPayloadEl, webadNetworkIdEl, webadSourceIdEl,
+      webadItunesIdEl, webadTimestampEl, webadPrivateKeyEl,
+      webadResponsePayloadEl, webadVerifyPubKeyEl
+    ].forEach(el => {
+      el.addEventListener("input", () => {
+        if (el === webadRequestPayloadEl || el === webadSourceIdEl) {
+          webadPresetsEl.querySelectorAll("button[data-webad-preset]").forEach(b => b.classList.remove("active"));
+        }
+        evaluateCurrent();
+      });
+    });
+
     document.getElementById("clearPostbackKeyBtn").addEventListener("click", () => {
       postbackPublicKeyEl.value = "";
       evaluateCurrent();
     });
 
-    document.getElementById("formatPostbackBtn").addEventListener("click", () => {
+    function formatTextarea(el) {
       try {
-        postbackPayloadEl.value = JSON.stringify(JSON.parse(postbackPayloadEl.value), null, 2);
+        el.value = JSON.stringify(JSON.parse(el.value), null, 2);
       } catch (_) {}
       evaluateCurrent();
-    });
+    }
 
-    document.getElementById("formatImpressionBtn").addEventListener("click", () => {
-      try {
-        impressionPayloadEl.value = JSON.stringify(JSON.parse(impressionPayloadEl.value), null, 2);
-      } catch (_) {}
-      evaluateCurrent();
-    });
+    document.getElementById("formatPostbackBtn").addEventListener("click", () => formatTextarea(postbackPayloadEl));
+    document.getElementById("formatImpressionBtn").addEventListener("click", () => formatTextarea(impressionPayloadEl));
+    document.getElementById("formatWebAdReqBtn").addEventListener("click", () => formatTextarea(webadRequestPayloadEl));
+    document.getElementById("formatWebAdRespBtn").addEventListener("click", () => formatTextarea(webadResponsePayloadEl));
 
     document.getElementById("freshNonceBtn").addEventListener("click", () => {
       try {
@@ -1237,10 +1576,26 @@
       } catch (_) {}
     });
 
-    document.getElementById("genKeypairBtn").addEventListener("click", (e) => {
-      generateNewTestKeypair();
-      flashButton(e.currentTarget, "Generated!");
-      evaluateCurrent();
+    document.getElementById("freshWebAdNonceBtn").addEventListener("click", () => {
+      if (!wasmReady) return;
+      try {
+        const obj = JSON.parse(webadRequestPayloadEl.value);
+        const enc = JSON.parse(window.skadnetworkEncodeWebAdNonce(crypto.randomUUID().toLowerCase()));
+        if (enc.ok) {
+          obj.source_nonce = enc.sourceNonce;
+          webadRequestPayloadEl.value = JSON.stringify(obj, null, 2);
+          webadTimestampEl.value = String(Date.now());
+          evaluateCurrent();
+        }
+      } catch (_) {}
+    });
+
+    [document.getElementById("genKeypairBtn"), document.getElementById("genWebAdKeypairBtn")].forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        generateNewTestKeypair();
+        flashButton(e.currentTarget, "Generated!");
+        evaluateCurrent();
+      });
     });
 
     document.getElementById("signTestPostbackBtn").addEventListener("click", () => {
@@ -1270,7 +1625,26 @@
       if (lastTestKeypair && impressionPrivateKeyEl.value.trim() === lastTestKeypair.privateKeyPEM) {
         impressionVerifyPubKeyEl.value = lastTestKeypair.publicKeyBase64;
       }
-      setImpAction("verify");
+      setImpSub("verify");
+    });
+
+    document.getElementById("copyWebAdRespBtn").addEventListener("click", (e) => {
+      if (!lastWebAdResponseJSON) return;
+      navigator.clipboard.writeText(lastWebAdResponseJSON);
+      flashButton(e.currentTarget, "Copied!");
+    });
+
+    document.getElementById("sendWebAdToVerifyBtn").addEventListener("click", () => {
+      if (!lastWebAdResponseJSON) return;
+      webadResponsePayloadEl.value = lastWebAdResponseJSON;
+      if (lastTestKeypair) {
+        const activePriv = activeImpSub === "webad-sign" ? webadPrivateKeyEl.value.trim() : impressionPrivateKeyEl.value.trim();
+        if (activePriv === lastTestKeypair.privateKeyPEM) {
+          webadVerifyPubKeyEl.value = lastTestKeypair.publicKeyBase64;
+        }
+      }
+      setMode("impression");
+      setImpSub("webad-verify");
     });
 
     document.getElementById("copyEscapedBtn").addEventListener("click", (e) => {
@@ -1288,6 +1662,7 @@
     // Populate initial presets immediately while WASM boots
     postbackPayloadEl.value = JSON.stringify(POSTBACK_PRESETS.v40.payload, null, 2);
     impressionPayloadEl.value = JSON.stringify(IMPRESSION_PRESETS.imp40App, null, 2);
+    webadRequestPayloadEl.value = JSON.stringify(WEBAD_PRESETS.reqValid.request, null, 2);
 
     async function bootWasm() {
       try {
@@ -1303,9 +1678,8 @@
         }
         go.run(result.instance);
         wasmReady = true;
-        if (typeof window.skadnetworkGenerateKeypair === "function") {
-          generateNewTestKeypair();
-        }
+        generateNewTestKeypair();
+        seedVerifyDefaults();
         evaluateCurrent();
       } catch (err) {
         statusBannerEl.className = "status-banner invalid";

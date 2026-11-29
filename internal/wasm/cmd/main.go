@@ -38,6 +38,27 @@ func main() {
 		return wasm.VerifyImpressionJSON(args[0].String())
 	}))
 
+	js.Global().Set("skadnetworkSignWebAd", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) < 1 {
+			return `{"valid":false,"errorKind":"invalid_request","errorMessage":"missing request argument"}`
+		}
+		return wasm.SignWebAdJSON(args[0].String())
+	}))
+
+	js.Global().Set("skadnetworkVerifyWebAd", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) < 1 {
+			return `{"valid":false,"errorKind":"invalid_request","errorMessage":"missing request argument"}`
+		}
+		return wasm.VerifyWebAdJSON(args[0].String())
+	}))
+
+	js.Global().Set("skadnetworkEncodeWebAdNonce", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) < 1 {
+			return `{"ok":false,"errorMessage":"missing uuid argument"}`
+		}
+		return wasm.EncodeWebAdNonceJSON(args[0].String())
+	}))
+
 	js.Global().Set("skadnetworkGenerateKeypair", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		return wasm.GenerateKeypairJSON()
 	}))
