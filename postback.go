@@ -57,37 +57,46 @@ type Postback struct {
 	// Mutually exclusive with SourceAppID.
 	SourceDomain *string `json:"source-domain,omitempty"`
 
-	// FidelityType indicates view-through (0) or StoreKit-rendered (1) attribution ("fidelity-type", versions 2.2–4.0).
+	// FidelityType indicates view-through (0) or StoreKit-rendered / web ad (1)
+	// attribution ("fidelity-type", versions 2.2–4.0).
 	FidelityType *int `json:"fidelity-type,omitempty"`
 
 	// DidWin reports whether this ad impression won attribution ("did-win", versions 3.0–4.0).
 	DidWin *bool `json:"did-win,omitempty"`
 
-	// ConversionValue is the unsigned fine conversion value from 0 to 63 ("conversion-value").
+	// ConversionValue is the fine conversion value from 0 to 63 ("conversion-value",
+	// not covered by attribution-signature).
 	// Mutually exclusive with CoarseConversionValue in version 4.0.
 	ConversionValue *int `json:"conversion-value,omitempty"`
 
-	// CoarseConversionValue is the unsigned coarse conversion value ("coarse-conversion-value", version 4.0).
+	// CoarseConversionValue is the coarse conversion value ("coarse-conversion-value",
+	// version 4.0, not covered by attribution-signature).
 	// Mutually exclusive with ConversionValue.
 	CoarseConversionValue *CoarseConversionValue `json:"coarse-conversion-value,omitempty"`
 
 	// PostbackSequenceIndex is the conversion window index: 0, 1, or 2 ("postback-sequence-index", version 4.0).
 	PostbackSequenceIndex *int `json:"postback-sequence-index,omitempty"`
 
-	// CountryCode is the unsigned two-letter uppercase ISO 3166-1 alpha-2 country code ("country-code", version 4.0).
+	// CountryCode is the two-letter uppercase ISO 3166-1 alpha-2 country code
+	// ("country-code", version 4.0, not covered by attribution-signature).
 	CountryCode *string `json:"country-code,omitempty"`
 
 	// AttributionSignature is Apple's Base64-encoded ASN.1 DER ECDSA signature ("attribution-signature").
 	AttributionSignature string `json:"attribution-signature"`
 
 	// Extra holds unparsed unknown JSON fields when validated with [ModePermissive].
-	// In [ModeStrict] it is always nil.
+	// It is nil in [ModeStrict] or when no unknown fields are present, and is omitted
+	// when marshaling Postback to JSON.
 	Extra map[string]json.RawMessage `json:"-"`
 }
 
 // SignableString constructs the UTF-8 parameter string joined by the Unicode invisible
-// separator (U+2063, '\u2063') in Apple's version-specific field order for ECDSA verification.
+// separator (U+2063, '\u2063') in Apple's version-specific field order for ECDSA verification,
+// or "" if p is nil.
 func (p *Postback) SignableString() string {
+	if p == nil {
+		return ""
+	}
 	var parts []string
 	switch p.Version {
 	case "4.0":
@@ -218,7 +227,7 @@ func decodeRawObject(data []byte) (map[string]json.RawMessage, error) {
 	}
 	delim, ok := tok.(json.Delim)
 	if !ok || delim != '{' {
-		return nil, newValidationError(ErrInvalidJSON, FieldIssue{Message: "postback must be a JSON object"})
+		return nil, newValidationError(ErrInvalidJSON, FieldIssue{Message: "must be a JSON object"})
 	}
 
 	fields := make(map[string]json.RawMessage)

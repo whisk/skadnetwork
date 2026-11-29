@@ -262,3 +262,43 @@ func ExampleImpression_SignableString() {
 	// Output:
 	// "4.0\u2063com.example\u20635239\u2063525463029\u20636aafb7a5-0170-41b5-bbe4-fe71dedf1e30\u2063example.com\u20631\u20631672531199000"
 }
+
+func ExampleSigner_SignWebAd() {
+	privKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	signer, err := skadnetwork.NewSignerFromECDSA(privKey)
+	if err != nil {
+		panic(err)
+	}
+
+	reqJSON := `{
+		"version": "4.0",
+		"source_domain": "example.com",
+		"source_engagement_type": "click_to_App_Store",
+		"source_nonce": "t8naKxXHTzuTJhNfljADPQ"
+	}`
+	req, err := skadnetwork.ParseWebAdRequestString(reqJSON)
+	if err != nil {
+		panic(err)
+	}
+
+	sourceID := "3120"
+	resp, err := signer.SignWebAd(&skadnetwork.Impression{
+		Version:          req.Version,
+		AdNetworkID:      "example123.skadnetwork",
+		SourceIdentifier: &sourceID,
+		ITunesItemID:     525463029,
+		Nonce:            req.Nonce,
+		SourceDomain:     &req.SourceDomain,
+		Timestamp:        1676057605705,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	fmt.Println("nonce:", resp.Nonce, "source_identifier:", resp.SourceIdentifier, "verified:", signer.VerifyWebAd(resp) == nil)
+	// Output:
+	// nonce: b7c9da2b-15c7-4f3b-9326-135f9630033d source_identifier: 3120 verified: true
+}

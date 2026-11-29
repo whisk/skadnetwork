@@ -17,9 +17,9 @@ Try it in the browser with the [online playground](https://whisk.github.io/skadn
 
 ## Limitations
 
-* Unsigned postback fields (for example, `conversion-value`) are verified only for format and range, not for authenticity.
-* Postback validation supported for versions 2.0–4.0.
-* Ad impression signing supported for versions 2.1-4.0.
+* Unsigned postback fields (`conversion-value`, `coarse-conversion-value`, and `country-code`) are not covered by Apple's `attribution-signature`, so only their schema and cross-field rules can be verified, not their authenticity.
+* SKAdNetwork 1.0 postbacks and SKAdNetwork 1.0–2.0 ad impressions (which used NIST P-192) are not supported.
+* `source-domain` (postbacks) and `source_domain` (impressions and web ads) are validated syntactically as DNS hostnames rather than checked against the Public Suffix List (`eTLD+1`).
 * [AdAttributionKit](https://developer.apple.com/documentation/adattributionkit) is not supported.
 
 ## Installation
@@ -80,7 +80,7 @@ On success you get a `*Postback` with one field per postback parameter. Fields t
 
 Every validation error returned by `Validate`, `ValidateString`, or `ValidateReader` (other than underlying `io.Reader` I/O errors) is a `*ValidationError`. Its `Issues` field lists the problems found, each with the field name and a message. Use `errors.Is` to match the category:
 
-* `ErrInvalidJSON`: the input is not a single JSON object, has duplicate keys, or exceeds the 64 KiB limit in `ValidateReader`.
+* `ErrInvalidJSON`: the input is not a single JSON object or has duplicate keys.
 * `ErrUnsupportedVersion`: the `version` field is not supported. This can mean that Apple released a new version, so you may want to keep such postbacks instead of dropping them.
 * `ErrSchemaViolation`: one or more fields are missing, have the wrong type or value, or appear in a combination Apple doesn't send.
 * `ErrInvalidSignature`: `attribution-signature` is not valid Base64 or doesn't match the postback.
@@ -136,8 +136,6 @@ http.HandleFunc("/skadnetwork/postback", func(w http.ResponseWriter, r *http.Req
 
 If Apple doesn't get a 200 response, it resends the postback up to nine times over nine days. Sending it again won't make an invalid postback valid, so the example responds with 200 to invalid postbacks and asks for a resend only when storing a valid postback fails.
 
-`ValidateReader` reads at most 64 KiB. Larger input is rejected with `ErrInvalidJSON`.
-
 ### Signing an ad impression
 
 `skadnetwork.NewSigner` creates an immutable, goroutine-safe signer from your ad network's NIST P-256 private key (`PRIVATE KEY` PKCS#8 or `EC PRIVATE KEY` SEC 1, PEM or Base64 DER). `Signer.Sign` validates every field of `*Impression` before signing:
@@ -171,18 +169,63 @@ if err != nil {
 }
 ```
 
-For SKAdNetwork 4.0 web ads, set `SourceDomain` instead of `SourceAppID` (with `FidelityType` set to `FidelityStoreKitRendered`, i.e. `1`). Use `signer.Verify(imp, sig)` or `skadnetwork.VerifyImpression(imp, sig, pubKey)` to verify an impression signature, or `ParseImpression` / `ParseImpressionReader` (capped at 64 KiB) to parse impressions from JSON.
+Use `signer.Verify(imp, sig)` or `skadnetwork.VerifyImpression(imp, sig, pubKey)` to verify an impression signature.
+
+#### Attributable web ads (SKAdNetwork 4.0)
+
+When a user taps an attributable web ad in Safari, the device POSTs an `AdImpressionRequest` JSON payload (see [testdata/impressions/example.com-4.0-request.json](testdata/impressions/example.com-4.0-request.json)) to `/.well-known/skadnetwork/get-signed-payload`:
+
+```json
+{
+  "version": "4.0",
+  "source_domain": "example.com",
+  "source_engagement_type": "click_to_App_Store",
+  "source_nonce": "t8naKxXHTzuTJhNfljADPQ"
+}
+```
+
+Use `ParseWebAdRequestReader` to parse the request (which validates and decodes its Base64URL `source_nonce` into the lowercase UUID `req.Nonce`), and `signer.SignWebAd` to produce an Apple-compliant `*WebAdResponse` (`snake_case` JSON with integer `source_identifier` and `signature`, ready for `encoding/json`):
+
+```go
+http.HandleFunc("/.well-known/skadnetwork/get-signed-payload", func(w http.ResponseWriter, r *http.Request) {
+	req, err := skadnetwork.ParseWebAdRequestReader(r.Body)
+	if err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+
+	sourceID := "3120"
+	resp, err := signer.SignWebAd(&skadnetwork.Impression{
+		Version:          req.Version,
+		AdNetworkID:      "example123.skadnetwork",
+		SourceIdentifier: &sourceID,
+		ITunesItemID:     525463029,
+		Nonce:            req.Nonce,
+		SourceDomain:     &req.SourceDomain,
+		Timestamp:        time.Now().UnixMilli(),
+	})
+	if err != nil {
+		http.Error(w, "signing failed", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+})
+```
+
+Use `ParseWebAdResponse*` and `signer.VerifyWebAd(resp)` / `skadnetwork.VerifyWebAdResponse(resp, pubKey)` to parse and verify a signed web ad response.
 
 #### Signing errors
 
-Key setup errors from `ParsePrivateKey`, `ParseDERPrivateKey`, `PrivateKeyFromECDSA`, and `NewSigner` are returned as standard errors (for example, malformed PEM/DER or a non-P-256 curve).
+Key, signer setup, and standalone nonce encoding/decoding errors from `ParsePrivateKey`, `ParseDERPrivateKey`, `PrivateKeyFromECDSA`, `NewSigner`, `NewSignerFromECDSA`, `DecodeWebAdNonce`, and `EncodeWebAdNonce` are returned as standard errors (for example, malformed PEM/DER, a non-P-256 curve, or a malformed UUID/Base64URL nonce).
 
-Impression validation, parsing, signing, and verification errors from `Impression.Validate`, `ParseImpression*`, `Signer.Sign`, `Signer.Verify`, and `VerifyImpression` return a `*ValidationError` with field-level `Issues`. Use `errors.Is` to match the category:
+Impression and web ad validation, parsing, signing, and verification errors from `Impression.Validate`, `WebAdRequest.Validate`, `WebAdResponse.Validate`, `ParseWebAdRequest*`, `ParseWebAdResponse*`, `Signer.Sign`, `Signer.SignWebAd`, `Signer.Verify`, `Signer.VerifyWebAd`, `VerifyImpression`, and `VerifyWebAdResponse` (other than underlying `io.Reader` I/O errors from `*Reader` functions, `nil` signer errors, or ECDSA signing failures) return a `*ValidationError` with field-level `Issues`. Use `errors.Is` to match the category:
 
-* `ErrInvalidJSON`: (from `ParseImpression`, `ParseImpressionString`, or `ParseImpressionReader`) the input is not a single JSON object, has duplicate keys, or exceeds 64 KiB.
-* `ErrUnsupportedVersion`: `version` is not one of `2.1`, `2.2`, `3.0`, or `4.0`.
-* `ErrSchemaViolation`: one or more impression fields are missing, invalid (such as an uppercase `nonce` or `ad-network-id`, or an out-of-range `campaign-id`), or disallowed for the version or ad type.
-* `ErrInvalidSignature`: (from `Signer.Verify` or `VerifyImpression`) the signature is not valid Base64, the public key is not NIST P-256, or signature verification failed.
+* `ErrInvalidJSON`: (from `ParseWebAdRequest*` or `ParseWebAdResponse*`) the input is not a single JSON object or has duplicate keys.
+* `ErrUnsupportedVersion`: `version` is not one of `2.1`, `2.2`, `3.0`, or `4.0` (or `4.0` for web ads).
+* `ErrSchemaViolation`: one or more fields are missing, invalid (such as an uppercase `nonce` or `ad_network_id`, a leading-zero `source_identifier` in `SignWebAd`, or an out-of-range `campaign_id`), or disallowed for the version or ad type.
+* `ErrInvalidSignature`: (from `Signer.Verify`, `Signer.VerifyWebAd`, `VerifyImpression`, or `VerifyWebAdResponse`) the signature is not valid Base64, the public key is not NIST P-256, or signature verification failed.
 
 ```go
 sig, err := signer.Sign(imp)
@@ -192,6 +235,8 @@ if err != nil {
 		for _, issue := range valErr.Issues {
 			log.Printf("invalid impression field: %s", issue)
 		}
+	} else {
+		log.Printf("signing failed: %v", err)
 	}
 }
 ```
@@ -237,14 +282,14 @@ Exit codes for `validate`:
 
 ### `skadnetwork sign`
 
-Signs Apple SKAdNetwork ad impressions (versions 2.1–4.0) from JSON files or stdin using a NIST P-256 private key:
+Signs Apple SKAdNetwork ad impressions (versions 2.1–4.0) from JSON files or stdin using a NIST P-256 private key (see [testdata/impressions/example123-4.0.json](testdata/impressions/example123-4.0.json) for the CLI input format):
 
 ```bash
 # Sign an impression JSON file and print the Base64 signature
-skadnetwork sign -private-key @company_private_key.pem impression.json
+skadnetwork sign -private-key @company_private_key.pem testdata/impressions/example123-4.0.json
 
-# Sign from stdin and output JSON (including the parsed impression and signature)
-cat impression.json | skadnetwork sign -private-key @company_private_key.pem -json
+# Sign from stdin and output JSON (including the parsed impression, signature, and for 4.0 web ads, web_ad_response)
+cat testdata/impressions/example.com-4.0-webad.json | skadnetwork sign -private-key @company_private_key.pem -json
 ```
 
 Normally, Base64 signatures are printed to stdout and problems to stderr. With `-json`, all signing results go to stdout.

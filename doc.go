@@ -21,8 +21,8 @@
 //		// handle invalid postback
 //	}
 //
-// In HTTP servers, [ValidateReader] caps request bodies at 64 KiB before
-// parsing.
+// In HTTP servers, [ValidateReader] reads from an [io.Reader] and returns
+// underlying I/O errors directly.
 //
 // Validation failures return a [*ValidationError]. Use [errors.Is] to match
 // [ErrInvalidJSON], [ErrUnsupportedVersion], [ErrSchemaViolation], or
@@ -55,10 +55,17 @@
 //
 // [Signer.Sign] validates every field of [Impression] before signing, returning
 // a [*ValidationError] wrapping [ErrUnsupportedVersion] or [ErrSchemaViolation]
-// on invalid parameters. [ParseImpression], [ParseImpressionString], and
-// [ParseImpressionReader] (capped at 64 KiB) additionally return [ErrInvalidJSON]
-// on malformed JSON. [Signer.Verify] and [VerifyImpression] return
+// on invalid parameters. [Signer.Verify] and [VerifyImpression] return
 // [ErrInvalidSignature] when signature verification fails.
+//
+// For Apple's SKAdNetwork for Web Ads HTTP JSON endpoint, use
+// [ParseWebAdRequest] / [ParseWebAdRequestReader] to decode Apple's
+// AdImpressionRequest and its Base64URL source_nonce, [Signer.SignWebAd] to
+// produce an Apple-compliant [*WebAdResponse] ready for encoding/json, and
+// [ParseWebAdResponse] / [ParseWebAdResponseReader] together with
+// [Signer.VerifyWebAd] or [VerifyWebAdResponse] to parse and verify a response
+// signature. The *Reader functions return underlying [io.Reader] I/O errors
+// directly.
 //
 // Both [Validator] and [Signer] are immutable after creation and safe for
 // concurrent use across goroutines.

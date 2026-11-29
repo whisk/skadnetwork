@@ -86,20 +86,20 @@ func VerifyImpression(imp *Impression, signature string, pub *PublicKey) error {
 	}
 	if pub == nil || pub.ecdsa == nil || pub.ecdsa.Curve != elliptic.P256() {
 		return newValidationError(ErrInvalidSignature, FieldIssue{
-			Field:   "attribution-signature",
+			Field:   "signature",
 			Message: "public key must be NIST P-256",
 		})
 	}
 	sigBytes, err := base64.StdEncoding.DecodeString(signature)
 	if err != nil || len(sigBytes) == 0 {
 		return newValidationError(ErrInvalidSignature, FieldIssue{
-			Field:   "attribution-signature",
+			Field:   "signature",
 			Message: "invalid base64 encoding",
 		})
 	}
 	if !pub.VerifyASN1([]byte(imp.SignableString()), sigBytes) {
 		return newValidationError(ErrInvalidSignature, FieldIssue{
-			Field:   "attribution-signature",
+			Field:   "signature",
 			Message: "signature verification failed",
 		})
 	}

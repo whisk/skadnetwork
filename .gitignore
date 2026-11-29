@@ -11,6 +11,7 @@ playground/wasm_exec.js
 *.test
 *.out
 coverage.txt
+*.pem
 
 # Editor / OS files
 .DS_Store

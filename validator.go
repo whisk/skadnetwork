@@ -21,7 +21,7 @@ const (
 	ModePermissive
 )
 
-const defaultMaxPostbackBytes = 64 << 10 // 64 KiB safety limit for ValidateReader
+const defaultMaxPostbackBytes = 64 << 10 // 64 KiB safety limit for reader-based parsers
 
 // Option configures a [Validator] created by [NewValidator].
 type Option func(*Validator)
@@ -100,8 +100,9 @@ func ValidateString(s string) (*Postback, error) {
 	return defaultValidator.ValidateString(s)
 }
 
-// ValidateReader reads and validates an SKAdNetwork postback from r (up to 64 KiB)
-// using the default validator ([ModeStrict] with Apple's built-in production keys).
+// ValidateReader reads and validates an SKAdNetwork postback from r using the
+// default validator ([ModeStrict] with Apple's built-in production keys).
+// Underlying reader I/O errors are returned directly.
 func ValidateReader(r io.Reader) (*Postback, error) {
 	return defaultValidator.ValidateReader(r)
 }
@@ -138,8 +139,7 @@ func (v *Validator) ValidateString(s string) (*Postback, error) {
 }
 
 // ValidateReader reads and validates an SKAdNetwork postback from r.
-// Input larger than 64 KiB is rejected with [ErrInvalidJSON]; underlying reader
-// I/O errors are returned directly.
+// Underlying reader I/O errors are returned directly.
 func (v *Validator) ValidateReader(r io.Reader) (*Postback, error) {
 	if r == nil {
 		return nil, newValidationError(ErrInvalidJSON, FieldIssue{Message: "nil reader"})

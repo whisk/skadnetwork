@@ -1,14 +1,12 @@
 package skadnetwork_test
 
 import (
-	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"strings"
 	"sync"
 	"testing"
 
@@ -210,7 +208,7 @@ func TestImpressionValidationErrors(t *testing.T) {
 			wantField: "version",
 		},
 		{
-			name: "uppercase ad-network-id rejected",
+			name: "uppercase ad_network_id rejected",
 			imp: &skadnetwork.Impression{
 				Version:      "2.1",
 				AdNetworkID:  "Example123.skadnetwork",
@@ -221,7 +219,7 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:    1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "ad-network-id",
+			wantField: "ad_network_id",
 		},
 		{
 			name: "uppercase nonce UUID rejected",
@@ -238,7 +236,7 @@ func TestImpressionValidationErrors(t *testing.T) {
 			wantField: "nonce",
 		},
 		{
-			name: "v2.1 forbids fidelity-type",
+			name: "v2.1 forbids fidelity_type",
 			imp: &skadnetwork.Impression{
 				Version:      "2.1",
 				AdNetworkID:  "example123.skadnetwork",
@@ -250,10 +248,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:    1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "fidelity-type",
+			wantField: "fidelity_type",
 		},
 		{
-			name: "v3.0 missing fidelity-type",
+			name: "v3.0 missing fidelity_type",
 			imp: &skadnetwork.Impression{
 				Version:      "3.0",
 				AdNetworkID:  "example123.skadnetwork",
@@ -264,10 +262,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:    1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "fidelity-type",
+			wantField: "fidelity_type",
 		},
 		{
-			name: "v3.0 campaign-id out of range",
+			name: "v3.0 campaign_id out of range",
 			imp: &skadnetwork.Impression{
 				Version:      "3.0",
 				AdNetworkID:  "example123.skadnetwork",
@@ -279,10 +277,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:    1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "campaign-id",
+			wantField: "campaign_id",
 		},
 		{
-			name: "v4.0 forbids campaign-id",
+			name: "v4.0 forbids campaign_id",
 			imp: &skadnetwork.Impression{
 				Version:          "4.0",
 				AdNetworkID:      "example123.skadnetwork",
@@ -295,10 +293,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:        1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "campaign-id",
+			wantField: "campaign_id",
 		},
 		{
-			name: "v4.0 source-identifier 5 digits invalid",
+			name: "v4.0 source_identifier 5 digits invalid",
 			imp: &skadnetwork.Impression{
 				Version:          "4.0",
 				AdNetworkID:      "example123.skadnetwork",
@@ -310,10 +308,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:        1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "source-identifier",
+			wantField: "source_identifier",
 		},
 		{
-			name: "v4.0 missing both source-app-id and source-domain",
+			name: "v4.0 missing both source_app_id and source_domain",
 			imp: &skadnetwork.Impression{
 				Version:          "4.0",
 				AdNetworkID:      "example123.skadnetwork",
@@ -324,10 +322,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:        1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "source-app-id",
+			wantField: "source_app_id",
 		},
 		{
-			name: "v4.0 both source-app-id and source-domain set",
+			name: "v4.0 both source_app_id and source_domain set",
 			imp: &skadnetwork.Impression{
 				Version:          "4.0",
 				AdNetworkID:      "example123.skadnetwork",
@@ -340,10 +338,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:        1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "source-domain",
+			wantField: "source_domain",
 		},
 		{
-			name: "v4.0 web ad with fidelity-type 0 invalid",
+			name: "v4.0 web ad with fidelity_type 0 invalid",
 			imp: &skadnetwork.Impression{
 				Version:          "4.0",
 				AdNetworkID:      "example123.skadnetwork",
@@ -355,10 +353,10 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:        1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "fidelity-type",
+			wantField: "fidelity_type",
 		},
 		{
-			name: "v4.0 uppercase source-domain rejected",
+			name: "v4.0 uppercase source_domain rejected",
 			imp: &skadnetwork.Impression{
 				Version:          "4.0",
 				AdNetworkID:      "example123.skadnetwork",
@@ -370,7 +368,7 @@ func TestImpressionValidationErrors(t *testing.T) {
 				Timestamp:        1594406341000,
 			},
 			wantErr:   skadnetwork.ErrSchemaViolation,
-			wantField: "source-domain",
+			wantField: "source_domain",
 		},
 	}
 
@@ -400,47 +398,6 @@ func TestImpressionValidationErrors(t *testing.T) {
 	}
 }
 
-func TestParseImpressionAndReader(t *testing.T) {
-	validJSON := `{
-		"version": "4.0",
-		"ad-network-id": "example123.skadnetwork",
-		"source-identifier": "5239",
-		"itunes-item-id": 9007199254740993,
-		"nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
-		"source-domain": "example.com",
-		"fidelity-type": 1,
-		"timestamp": 1672531199000
-	}`
-
-	imp, err := skadnetwork.ParseImpressionString(validJSON)
-	if err != nil {
-		t.Fatalf("ParseImpressionString failed: %v", err)
-	}
-	if imp.ITunesItemID != 9007199254740993 || imp.SourceDomain == nil || *imp.SourceDomain != "example.com" {
-		t.Fatalf("unexpected parsed impression: %+v", imp)
-	}
-
-	impFromReader, err := skadnetwork.ParseImpressionReader(bytes.NewReader([]byte(validJSON)))
-	if err != nil || impFromReader.Version != "4.0" {
-		t.Fatalf("ParseImpressionReader failed: %v", err)
-	}
-
-	// Unknown field, v2.0, malformed JSON, oversized reader, nil reader.
-	if _, err := skadnetwork.ParseImpressionString(`{"version":"2.0"}`); !errors.Is(err, skadnetwork.ErrUnsupportedVersion) {
-		t.Fatalf("expected ErrUnsupportedVersion for 2.0, got %v", err)
-	}
-	if _, err := skadnetwork.ParseImpressionString(`{"version":"4.0","extra":1}`); !errors.Is(err, skadnetwork.ErrSchemaViolation) {
-		t.Fatalf("expected ErrSchemaViolation for unknown field, got %v", err)
-	}
-	if _, err := skadnetwork.ParseImpressionReader(nil); !errors.Is(err, skadnetwork.ErrInvalidJSON) {
-		t.Fatalf("expected ErrInvalidJSON for nil reader, got %v", err)
-	}
-	huge := strings.NewReader(`{"version":"4.0","pad":"` + strings.Repeat("a", 70*1024) + `"}`)
-	if _, err := skadnetwork.ParseImpressionReader(huge); !errors.Is(err, skadnetwork.ErrInvalidJSON) {
-		t.Fatalf("expected ErrInvalidJSON for oversized reader, got %v", err)
-	}
-}
-
 func TestVerifyImpressionEdgeCases(t *testing.T) {
 	imp := &skadnetwork.Impression{
 		Version:      "2.1",
@@ -464,8 +421,13 @@ func TestVerifyImpressionEdgeCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := skadnetwork.VerifyImpression(imp, "!!!not-base64!!!", p256Pub); !errors.Is(err, skadnetwork.ErrInvalidSignature) {
+	err = skadnetwork.VerifyImpression(imp, "!!!not-base64!!!", p256Pub)
+	if !errors.Is(err, skadnetwork.ErrInvalidSignature) {
 		t.Fatalf("expected ErrInvalidSignature for bad base64, got %v", err)
+	}
+	var valErr *skadnetwork.ValidationError
+	if !errors.As(err, &valErr) || len(valErr.Issues) != 1 || valErr.Issues[0].Field != "signature" {
+		t.Fatalf("expected FieldIssue on \"signature\", got %v", err)
 	}
 
 	if _, err := skadnetwork.NewSigner(nil); err == nil {

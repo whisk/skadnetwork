@@ -1,0 +1,10 @@
+{
+    "version": "4.0",
+    "ad_network_id": "example123.skadnetwork",
+    "source_identifier": "5239",
+    "itunes_item_id": 525463029,
+    "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+    "source_app_id": 1234567891,
+    "fidelity_type": 1,
+    "timestamp": 1672531199000
+}

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/whisk/skadnetwork"
+	"github.com/whisk/skadnetwork/internal/impressionjson"
 )
 
 func TestCLITopLevelDispatchAndHelp(t *testing.T) {
@@ -218,12 +219,12 @@ func TestCLISignSubcommand(t *testing.T) {
 
 	impJSON := `{
 		"version": "4.0",
-		"ad-network-id": "example123.skadnetwork",
-		"source-identifier": "5239",
-		"itunes-item-id": 525463029,
+		"ad_network_id": "example123.skadnetwork",
+		"source_identifier": "5239",
+		"itunes_item_id": 525463029,
 		"nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
-		"source-domain": "example.com",
-		"fidelity-type": 1,
+		"source_domain": "example.com",
+		"fidelity_type": 1,
 		"timestamp": 1672531199000
 	}`
 	impPath := filepath.Join(tmpDir, "impression.json")
@@ -235,7 +236,7 @@ func TestCLISignSubcommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsedImp, err := skadnetwork.ParseImpressionString(impJSON)
+	parsedImp, err := impressionjson.ParseString(impJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,6 +268,50 @@ func TestCLISignSubcommand(t *testing.T) {
 	}
 	if err := skadnetwork.VerifyImpression(signRes.Impression, signRes.Signature, pubKey); err != nil {
 		t.Fatalf("JSON sign output failed verification: %v", err)
+	}
+	if signRes.WebAdResponse == nil {
+		t.Fatalf("expected web_ad_response in JSON sign output for web ad: %+v", signRes)
+	}
+	if signRes.WebAdResponse.Signature != signRes.Signature || signRes.WebAdResponse.SourceIdentifier != 5239 {
+		t.Fatalf("unexpected web_ad_response: %+v", signRes.WebAdResponse)
+	}
+	if err := skadnetwork.VerifyWebAdResponse(signRes.WebAdResponse, pubKey); err != nil {
+		t.Fatalf("JSON web_ad_response failed verification: %v", err)
+	}
+
+	// Web ad fixture with -json includes verified web_ad_response
+	webAdPath := filepath.Join("..", "..", "testdata", "impressions", "example.com-4.0-webad.json")
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"sign", "-private-key", "@" + keyPath, "-json", webAdPath}, nil, &out, &errOut)
+	if code != exitOK {
+		t.Fatalf("expected exit 0 for web ad sign -json, got %d (stderr=%s)", code, errOut.String())
+	}
+	var webAdRes cliSignResult
+	if err := json.Unmarshal(out.Bytes(), &webAdRes); err != nil {
+		t.Fatalf("failed to parse web ad JSON sign output: %v", err)
+	}
+	if !webAdRes.Valid || webAdRes.WebAdResponse == nil || webAdRes.WebAdResponse.SourceIdentifier != 3120 {
+		t.Fatalf("unexpected web ad JSON sign result: %+v", webAdRes)
+	}
+	if err := skadnetwork.VerifyWebAdResponse(webAdRes.WebAdResponse, pubKey); err != nil {
+		t.Fatalf("web ad fixture web_ad_response failed verification: %v", err)
+	}
+
+	// In-app impression with -json omits web_ad_response
+	inAppPath := filepath.Join("..", "..", "testdata", "impressions", "example123-4.0.json")
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"sign", "-private-key", "@" + keyPath, "-json", inAppPath}, nil, &out, &errOut)
+	if code != exitOK {
+		t.Fatalf("expected exit 0 for in-app sign -json, got %d (stderr=%s)", code, errOut.String())
+	}
+	var inAppRes cliSignResult
+	if err := json.Unmarshal(out.Bytes(), &inAppRes); err != nil {
+		t.Fatalf("failed to parse in-app JSON sign output: %v", err)
+	}
+	if !inAppRes.Valid || inAppRes.WebAdResponse != nil {
+		t.Fatalf("expected valid in-app result without web_ad_response, got %+v", inAppRes)
 	}
 
 	// Missing -private-key -> exitError (2)

@@ -449,6 +449,11 @@ func TestValidateReader(t *testing.T) {
 	if _, err := skadnetwork.ValidateReader(nil); !errors.Is(err, skadnetwork.ErrInvalidJSON) {
 		t.Fatalf("expected ErrInvalidJSON for nil reader, got %v", err)
 	}
+
+	var nilPostback *skadnetwork.Postback
+	if got := nilPostback.SignableString(); got != "" {
+		t.Fatalf("expected empty SignableString on nil Postback, got %q", got)
+	}
 }
 
 func TestConcurrentValidate(t *testing.T) {

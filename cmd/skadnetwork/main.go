@@ -24,7 +24,7 @@
 //	-json             output validation results as JSON
 //	-permissive       allow extra unknown JSON fields in postbacks
 //	-public-key key   override Apple public key (Base64/PEM string or @/path/to/key)
-//	-quiet            suppress non-error output (use exit code only)
+//	-quiet            suppress validation output (report status via exit code only)
 //	-skip-signature   skip cryptographic signature verification
 //
 // Exit codes:
@@ -60,6 +60,7 @@ import (
 	"strings"
 
 	"github.com/whisk/skadnetwork"
+	"github.com/whisk/skadnetwork/internal/impressionjson"
 )
 
 const (
@@ -78,13 +79,14 @@ type cliResult struct {
 }
 
 type cliSignResult struct {
-	Source     string                   `json:"source"`
-	Valid      bool                     `json:"valid"`
-	Version    string                   `json:"version,omitempty"`
-	Impression *skadnetwork.Impression  `json:"impression,omitempty"`
-	Signature  string                   `json:"signature,omitempty"`
-	Error      string                   `json:"error,omitempty"`
-	Issues     []skadnetwork.FieldIssue `json:"issues,omitempty"`
+	Source        string                     `json:"source"`
+	Valid         bool                       `json:"valid"`
+	Version       string                     `json:"version,omitempty"`
+	Impression    *skadnetwork.Impression    `json:"impression,omitempty"`
+	WebAdResponse *skadnetwork.WebAdResponse `json:"web_ad_response,omitempty"`
+	Signature     string                     `json:"signature,omitempty"`
+	Error         string                     `json:"error,omitempty"`
+	Issues        []skadnetwork.FieldIssue   `json:"issues,omitempty"`
 }
 
 func main() {
@@ -145,7 +147,7 @@ func runValidate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	publicKeyFlag := fs.String("public-key", "", "override Apple public key (Base64/PEM string or @/path/to/key)")
 	skipSig := fs.Bool("skip-signature", false, "skip cryptographic signature verification")
 	jsonOut := fs.Bool("json", false, "output validation results as JSON")
-	quiet := fs.Bool("quiet", false, "suppress non-error output (use exit code only)")
+	quiet := fs.Bool("quiet", false, "suppress validation output (report status via exit code only)")
 
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage:\n\tskadnetwork validate [flags] [file ...]\n\n")
@@ -408,7 +410,7 @@ func signSource(signer *skadnetwork.Signer, src string, stdin io.Reader) (cliSig
 	)
 
 	if src == "-" {
-		imp, err = skadnetwork.ParseImpressionReader(stdin)
+		imp, err = impressionjson.ParseReader(stdin)
 	} else {
 		f, openErr := os.Open(src)
 		if openErr != nil {
@@ -418,26 +420,42 @@ func signSource(signer *skadnetwork.Signer, src string, stdin io.Reader) (cliSig
 				Error:  openErr.Error(),
 			}, exitError
 		}
-		imp, err = skadnetwork.ParseImpressionReader(f)
+		imp, err = impressionjson.ParseReader(f)
 		_ = f.Close()
 	}
 
 	if err == nil {
-		sig, signErr := signer.Sign(imp)
-		if signErr != nil {
+		if imp.Version == "4.0" && imp.SourceDomain != nil {
+			webResp, signErr := signer.SignWebAd(imp)
+			if signErr != nil {
+				err = signErr
+			} else {
+				return cliSignResult{
+					Source:        src,
+					Valid:         true,
+					Version:       imp.Version,
+					Impression:    imp,
+					WebAdResponse: webResp,
+					Signature:     webResp.Signature,
+				}, exitOK
+			}
+		} else {
+			sig, signErr := signer.Sign(imp)
+			if signErr != nil {
+				return cliSignResult{
+					Source: src,
+					Valid:  false,
+					Error:  signErr.Error(),
+				}, exitError
+			}
 			return cliSignResult{
-				Source: src,
-				Valid:  false,
-				Error:  signErr.Error(),
-			}, exitError
+				Source:     src,
+				Valid:      true,
+				Version:    imp.Version,
+				Impression: imp,
+				Signature:  sig,
+			}, exitOK
 		}
-		return cliSignResult{
-			Source:     src,
-			Valid:      true,
-			Version:    imp.Version,
-			Impression: imp,
-			Signature:  sig,
-		}, exitOK
 	}
 
 	res := cliSignResult{

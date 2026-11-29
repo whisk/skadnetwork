@@ -29,8 +29,10 @@ var (
 	applePublicKeyP192 = mustParsePublicKey(applePublicKeyP192Base64)
 )
 
-// PublicKey represents an ECDSA public key (NIST P-256/P-384/P-521 or NIST P-192)
-// capable of verifying SKAdNetwork postback signatures via [WithPublicKey].
+// PublicKey represents an ECDSA public key (standard NIST curves such as P-256,
+// or NIST P-192) capable of verifying SKAdNetwork postback signatures via
+// [WithPublicKey] and ad impression or web ad signatures via [VerifyImpression]
+// and [VerifyWebAdResponse] (NIST P-256).
 //
 // A PublicKey is immutable and safe for concurrent use by multiple goroutines.
 type PublicKey struct {
@@ -120,6 +122,9 @@ func (k *PublicKey) VerifyASN1(msg, sig []byte) bool {
 		return false
 	}
 	if k.ecdsa != nil {
+		if k.ecdsa.Curve == nil || k.ecdsa.X == nil || k.ecdsa.Y == nil {
+			return false
+		}
 		hash := sha256.Sum256(msg)
 		return ecdsa.VerifyASN1(k.ecdsa, hash[:], sig)
 	}

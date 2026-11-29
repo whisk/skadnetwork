@@ -7,26 +7,30 @@ import (
 )
 
 var (
-	// ErrInvalidJSON indicates that the input is not a valid single JSON object,
-	// contains duplicate keys, or exceeds the 64 KiB limit in [ValidateReader] or [ParseImpressionReader].
+	// ErrInvalidJSON indicates that the input is not a valid single JSON object
+	// or contains duplicate keys.
 	ErrInvalidJSON = errors.New("skadnetwork: invalid JSON")
 
 	// ErrUnsupportedVersion indicates that the "version" field is not supported.
 	ErrUnsupportedVersion = errors.New("skadnetwork: unsupported version")
 
-	// ErrSchemaViolation indicates that the postback or ad impression violates
-	// SKAdNetwork structural, type, range, format, or cross-field rules.
+	// ErrSchemaViolation indicates that a postback, ad impression, or web ad
+	// payload violates SKAdNetwork structural, type, range, format, or
+	// cross-field rules.
 	ErrSchemaViolation = errors.New("skadnetwork: schema validation failed")
 
-	// ErrInvalidSignature indicates that an attribution signature is not valid Base64
-	// or failed cryptographic verification.
+	// ErrInvalidSignature indicates that a postback, ad impression, or web ad
+	// response signature is not valid Base64, was checked against an invalid or
+	// non-P-256 public key in [VerifyImpression] or [VerifyWebAdResponse], or
+	// failed cryptographic verification.
 	ErrInvalidSignature = errors.New("skadnetwork: invalid attribution signature")
 )
 
-// FieldIssue describes a single validation issue on a specific postback or impression field or rule.
+// FieldIssue describes a single validation issue on a specific field (or on
+// the payload as a whole when Field is empty).
 type FieldIssue struct {
-	// Field is the JSON parameter name (for example, "campaign-id"), or empty
-	// when the issue applies to the payload as a whole.
+	// Field is the parameter name (for example, "campaign-id" or "source_domain"),
+	// or empty when the issue applies to the payload as a whole.
 	Field string `json:"field,omitempty"`
 
 	// Message describes why validation failed.
@@ -41,7 +45,8 @@ func (f FieldIssue) String() string {
 	return fmt.Sprintf("%s: %s", f.Field, f.Message)
 }
 
-// ValidationError is returned when a postback or ad impression fails validation.
+// ValidationError is returned when a postback, ad impression, or web ad
+// payload fails validation.
 //
 // Use [errors.Is] to match the high-level error category ([ErrInvalidJSON],
 // [ErrUnsupportedVersion], [ErrSchemaViolation], or [ErrInvalidSignature]) and
@@ -76,7 +81,7 @@ func (e *ValidationError) Error() string {
 	return strings.Join(parts, "; ")
 }
 
-// Unwrap returns the underlying sentinel error for use with errors.Is.
+// Unwrap returns the underlying sentinel error for use with [errors.Is].
 func (e *ValidationError) Unwrap() error {
 	if e == nil {
 		return nil

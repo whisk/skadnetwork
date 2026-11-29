@@ -45,10 +45,30 @@ func FuzzValidate(f *testing.F) {
 	})
 }
 
-func FuzzParseImpression(f *testing.F) {
-	f.Add([]byte(`{"version":"2.1","ad-network-id":"com.example","campaign-id":42,"itunes-item-id":525463029,"nonce":"6aafb7a5-0170-41b5-bbe4-fe71dedf1e28","source-app-id":123,"timestamp":1594406341000}`))
-	f.Add([]byte(`{"version":"3.0","ad-network-id":"com.example","campaign-id":42,"itunes-item-id":525463029,"nonce":"6aafb7a5-0170-41b5-bbe4-fe71dedf1e28","source-app-id":0,"fidelity-type":0,"timestamp":1594406341000}`))
-	f.Add([]byte(`{"version":"4.0","ad-network-id":"com.example","source-identifier":"5239","itunes-item-id":525463029,"nonce":"6aafb7a5-0170-41b5-bbe4-fe71dedf1e30","source-domain":"example.com","fidelity-type":1,"timestamp":1672531199000}`))
+func FuzzParseWebAdRequest(f *testing.F) {
+	f.Add([]byte(`{"version":"4.0","source_domain":"example.com","source_engagement_type":"click_to_App_Store","source_nonce":"t8naKxXHTzuTJhNfljADPQ"}`))
+	f.Add([]byte(`{}`))
+	f.Add([]byte(`{"version":"3.0"}`))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		req, err := skadnetwork.ParseWebAdRequest(data)
+		if err != nil {
+			return
+		}
+		if req == nil {
+			t.Fatal("ParseWebAdRequest returned nil error with nil WebAdRequest")
+		}
+		if err := req.Validate(); err != nil {
+			t.Fatalf("Validate failed on parsed WebAdRequest %+v: %v", req, err)
+		}
+		if req.Nonce == "" {
+			t.Fatalf("ParseWebAdRequest returned empty Nonce for %+v", req)
+		}
+	})
+}
+
+func FuzzParseWebAdResponse(f *testing.F) {
+	f.Add([]byte(`{"version":"4.0","ad_network_id":"example123.skadnetwork","source_identifier":3120,"itunes_item_id":525463029,"nonce":"b7c9da2b-15c7-4f3b-9326-135f9630033d","source_domain":"example.com","timestamp":1676057605705,"signature":"MEUCIQ=="}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`{"version":"2.0"}`))
 
@@ -62,19 +82,19 @@ func FuzzParseImpression(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		imp, err := skadnetwork.ParseImpression(data)
+		resp, err := skadnetwork.ParseWebAdResponse(data)
 		if err != nil {
 			return
 		}
-		if imp == nil {
-			t.Fatal("ParseImpression returned nil error with nil Impression")
+		if resp == nil {
+			t.Fatal("ParseWebAdResponse returned nil error with nil WebAdResponse")
 		}
-		sig, err := signer.Sign(imp)
+		signed, err := signer.SignWebAd(resp.Impression())
 		if err != nil {
-			t.Fatalf("Sign failed on parsed impression %+v: %v", imp, err)
+			t.Fatalf("SignWebAd failed on parsed response %+v: %v", resp, err)
 		}
-		if err := signer.Verify(imp, sig); err != nil {
-			t.Fatalf("Verify failed on signed impression %+v: %v", imp, err)
+		if err := signer.VerifyWebAd(signed); err != nil {
+			t.Fatalf("VerifyWebAd failed on signed response %+v: %v", signed, err)
 		}
 	})
 }
