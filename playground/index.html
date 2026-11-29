@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SKAdNetwork Postback Validator &amp; Impression Signer — Online Playground</title>
+  <meta name="description" content="Validate Apple SKAdNetwork (SKAN 2.0–4.0) install-validation postbacks and sign or verify ad impressions (2.1–4.0) locally in your browser via Go WebAssembly.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #cbd5e1;
+      --border-subtle: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --ok-bg: #ecfdf5;
+      --ok-border: #6ee7b7;
+      --ok-text: #065f46;
+      --err-bg: #fef2f2;
+      --err-border: #fca5a5;
+      --err-text: #991b1b;
+      --warn-bg: #fffbeb;
+      --warn-border: #fcd34d;
+      --warn-text: #92400e;
+      --code-bg: #0f172a;
+      --code-text: #f8fafc;
+      --pill-bg: #dbeafe;
+      --pill-text: #1e40af;
+      --sep-bg: #fef3c7;
+      --sep-text: #92400e;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-subtle: #1e293b;
+        --border: #334155;
+        --border-subtle: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --ok-bg: #064e3b40;
+        --ok-border: #059669;
+        --ok-text: #6ee7b7;
+        --err-bg: #7f1d1d40;
+        --err-border: #dc2626;
+        --err-text: #fca5a5;
+        --warn-bg: #78350f40;
+        --warn-border: #d97706;
+        --warn-text: #fcd34d;
+        --code-bg: #090d16;
+        --code-text: #e2e8f0;
+        --pill-bg: #1e3a8a80;
+        --pill-text: #93c5fd;
+        --sep-bg: #78350f90;
+        --sep-text: #fde68a;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 940px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      color: var(--pill-text);
+    }
+
+    .subtitle {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.93rem;
+      max-width: 680px;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
+
+    .nav-links a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+
+    .nav-links a:hover {
+      border-color: var(--accent);
+    }
+
+    /* Mode Tabs */
+    .mode-tabs {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      background: var(--surface-subtle);
+      margin-bottom: 18px;
+      gap: 3px;
+    }
+
+    .mode-tab {
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .mode-tab:hover:not(.active) {
+      color: var(--text);
+    }
+
+    .mode-tab.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .presets-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    button.active {
+      border-color: var(--accent);
+      background: var(--pill-bg);
+      color: var(--pill-text);
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    textarea {
+      resize: vertical;
+      tab-size: 2;
+    }
+
+    textarea:focus, input[type="text"]:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+    }
+
+    textarea.json-editor {
+      min-height: 430px;
+    }
+
+    textarea.key-editor {
+      min-height: 120px;
+      font-size: 0.84rem;
+      padding: 11px 12px;
+    }
+
+    input.sig-input {
+      font-size: 0.85rem;
+      padding: 10px 12px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .field-hint {
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    .options {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .checkbox-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+
+    label.checkbox {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    label.checkbox span.hint {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    details {
+      font-size: 0.88rem;
+    }
+
+    details summary {
+      cursor: pointer;
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .submode-switch {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      background: var(--surface-subtle);
+      gap: 2px;
+    }
+
+    .submode-switch button {
+      border: none;
+      background: transparent;
+      padding: 4px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .submode-switch button.active {
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .status-banner {
+      padding: 14px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .status-banner.loading {
+      background: var(--surface);
+      color: var(--muted);
+    }
+
+    .status-banner.valid {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+
+    .status-banner.invalid {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+
+    .status-title {
+      font-weight: 700;
+      font-size: 1rem;
+      margin: 0;
+    }
+
+    .status-meta {
+      font-size: 0.85rem;
+      margin: 4px 0 0;
+      opacity: 0.92;
+    }
+
+    .notice {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .issues-list {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 0.9rem;
+    }
+
+    .issues-list li + li {
+      margin-top: 6px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+    }
+
+    .signature-box {
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86rem;
+      word-break: break-all;
+    }
+
+    .signable-tokens {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      word-break: break-all;
+    }
+
+    .token-val {
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .token-sep {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--sep-bg);
+      color: var(--sep-text);
+      user-select: none;
+    }
+
+    pre.code-out {
+      margin: 0;
+      padding: 14px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      overflow-x: auto;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>
+          skadnetwork playground
+          <span class="badge">Go + WebAssembly</span>
+        </h1>
+        <p class="subtitle">
+          Validate Apple SKAdNetwork postbacks (2.0–4.0) and sign or verify ad impressions (2.1–4.0) locally in your browser. Nothing is sent over the network.
+        </p>
+      </div>
+      <nav class="nav-links">
+        <a href="https://github.com/whisk/skadnetwork" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://pkg.go.dev/github.com/whisk/skadnetwork" target="_blank" rel="noopener">pkg.go.dev</a>
+      </nav>
+    </header>
+
+    <div class="mode-tabs" role="tablist" aria-label="Playground Mode">
+      <button type="button" class="mode-tab active" data-mode="postback" role="tab" aria-selected="true">
+        Validate Postback (2.0–4.0)
+      </button>
+      <button type="button" class="mode-tab" data-mode="impression" role="tab" aria-selected="false">
+        Sign / Verify Impression (2.1–4.0)
+      </button>
+    </div>
+
+    <!-- Presets for Postback mode -->
+    <div class="presets" id="postbackPresets">
+      <span class="presets-label">Presets:</span>
+      <button type="button" data-preset="v40" class="active">SKAN 4.0 (Fine)</button>
+      <button type="button" data-preset="v40Coarse">SKAN 4.0 (Coarse)</button>
+      <button type="button" data-preset="v30">SKAN 3.0</button>
+      <button type="button" data-preset="v21">SKAN 2.1</button>
+      <button type="button" data-preset="v20P192">SKAN 2.0 (P-192 Test Key)</button>
+      <button type="button" data-preset="tampered">Invalid: Tampered Non-Winning</button>
+      <button type="button" data-preset="badSig">Invalid: Bad Signature</button>
+    </div>
+
+    <!-- Presets for Impression mode -->
+    <div class="presets hidden" id="impressionPresets">
+      <span class="presets-label">Presets:</span>
+      <button type="button" data-imp-preset="imp40App" class="active">SKAN 4.0 In-App</button>
+      <button type="button" data-imp-preset="imp40Web">SKAN 4.0 Web Ad</button>
+      <button type="button" data-imp-preset="imp40View">SKAN 4.0 View-Through</button>
+      <button type="button" data-imp-preset="imp30">SKAN 3.0</button>
+      <button type="button" data-imp-preset="imp21">SKAN 2.1</button>
+      <button type="button" data-imp-preset="impInvalid">Invalid: Uppercase &amp; Bad Fidelity</button>
+    </div>
+
+    <div class="stack">
+      <!-- Postback Input Card -->
+      <section id="postbackInputCard" class="card">
+        <div class="card-header">
+          <h2 class="card-title">Install-Validation Postback JSON</h2>
+          <div class="toolbar">
+            <button type="button" id="formatPostbackBtn">Format JSON</button>
+            <button type="button" id="signTestPostbackBtn" title="Generate an ephemeral P-256 test keypair and sign this postback">Sign with Test Key</button>
+          </div>
+        </div>
+        <textarea id="postbackPayload" class="json-editor" rows="20" spellcheck="false" aria-label="SKAdNetwork Postback JSON"></textarea>
+
+        <div class="options">
+          <div class="checkbox-row">
+            <label class="checkbox">
+              <input type="checkbox" id="permissive">
+              <span>
+                <strong>Permissive mode</strong>
+                <span class="hint">— keep unknown fields in <code>Postback.Extra</code></span>
+              </span>
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" id="skipSignature">
+              <span>
+                <strong>Skip signature verification</strong>
+                <span class="hint">— check JSON &amp; schema rules only</span>
+              </span>
+            </label>
+          </div>
+
+          <details id="postbackKeyDetails">
+            <summary>Custom Public Key <span id="postbackKeyBadge" class="badge hidden">Active</span></summary>
+            <div style="margin-top: 8px;">
+              <textarea id="postbackPublicKey" class="key-editor" spellcheck="false" placeholder="Paste SPKI public key in PEM (-----BEGIN PUBLIC KEY-----) or Base64 DER format to override Apple's built-in keys..."></textarea>
+              <div class="toolbar" style="margin-top: 8px;">
+                <button type="button" id="clearPostbackKeyBtn">Use Apple Default Keys</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Impression Input Card -->
+      <section id="impressionInputCard" class="card hidden">
+        <div class="card-header">
+          <div class="toolbar">
+            <h2 class="card-title" style="margin-right: 6px;">Ad Impression JSON</h2>
+            <div class="submode-switch" role="group" aria-label="Impression Action">
+              <button type="button" data-imp-action="sign" class="active">Sign</button>
+              <button type="button" data-imp-action="verify">Verify Signature</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <button type="button" id="freshNonceBtn" title="Set a new lowercase UUID v4 nonce and current Unix millisecond timestamp">Fresh Nonce &amp; Timestamp</button>
+            <button type="button" id="formatImpressionBtn">Format JSON</button>
+          </div>
+        </div>
+        <textarea id="impressionPayload" class="json-editor" rows="16" spellcheck="false" aria-label="SKAdNetwork Ad Impression JSON"></textarea>
+
+        <!-- Sign Key Box -->
+        <div id="impressionSignControls" class="options">
+          <div>
+            <div class="card-header" style="margin-bottom: 6px;">
+              <label class="field-label" for="impressionPrivateKey" style="margin-bottom: 0;">
+                Ad Network Private Key (NIST P-256)
+                <span class="field-hint">— PKCS#8 or SEC 1, PEM or Base64 DER</span>
+              </label>
+              <div class="toolbar">
+                <button type="button" id="genKeypairBtn">Generate New Test Keypair</button>
+              </div>
+            </div>
+            <textarea id="impressionPrivateKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PRIVATE KEY-----, -----BEGIN EC PRIVATE KEY-----, or Base64 DER..."></textarea>
+          </div>
+
+          <details id="derivedPubDetails">
+            <summary>Matching Test Public Key (SPKI for Apple registration / verification)</summary>
+            <div style="margin-top: 8px;">
+              <pre id="derivedPubOut" class="code-out"></pre>
+            </div>
+          </details>
+        </div>
+
+        <!-- Verify Signature + Public Key Box -->
+        <div id="impressionVerifyControls" class="options hidden">
+          <div>
+            <label class="field-label" for="impressionSigInput">
+              Impression Signature
+              <span class="field-hint">— Base64-encoded ASN.1 DER ECDSA signature</span>
+            </label>
+            <input type="text" id="impressionSigInput" class="sig-input" spellcheck="false" placeholder="MEUCIQD...">
+          </div>
+          <div>
+            <div class="card-header" style="margin-bottom: 6px;">
+              <label class="field-label" for="impressionVerifyPubKey" style="margin-bottom: 0;">
+                Ad Network Public Key (NIST P-256)
+                <span class="field-hint">— SPKI PEM or Base64 DER</span>
+              </label>
+            </div>
+            <textarea id="impressionVerifyPubKey" class="key-editor" spellcheck="false" placeholder="Paste -----BEGIN PUBLIC KEY----- or Base64 SPKI DER..."></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- Results Section (Shared single-column flow) -->
+      <div id="statusBanner" class="status-banner loading">
+        <p class="status-title" id="statusTitle">Loading Go WebAssembly runtime…</p>
+        <p class="status-meta" id="statusMeta">Initializing validator and signer</p>
+      </div>
+
+      <div id="modeNotice" class="notice hidden"></div>
+
+      <div id="issuesCard" class="card hidden">
+        <div class="card-header">
+          <h2 class="card-title">Issues</h2>
+        </div>
+        <ul id="issuesList" class="issues-list"></ul>
+      </div>
+
+      <div id="signatureResultCard" class="card hidden">
+        <div class="card-header">
+          <h2 class="card-title">Generated Signature (Base64 ASN.1 DER)</h2>
+          <div class="toolbar">
+            <button type="button" id="sendToVerifyBtn">Verify This Signature →</button>
+            <button type="button" id="copySigBtn">Copy Signature</button>
+          </div>
+        </div>
+        <div id="signatureOut" class="signature-box"></div>
+      </div>
+
+      <div id="signableCard" class="card hidden">
+        <div class="card-header">
+          <h2 class="card-title">Canonical Signed Payload (<code>U+2063</code>)</h2>
+          <div class="toolbar">
+            <button type="button" id="copyEscapedBtn">Copy <code>\u2063</code> Escaped</button>
+            <button type="button" id="copyRawBtn">Copy Raw UTF-8</button>
+          </div>
+        </div>
+        <div id="signableTokens" class="signable-tokens"></div>
+      </div>
+
+      <div id="parsedCard" class="card hidden">
+        <div class="card-header">
+          <h2 class="card-title" id="parsedCardTitle">Parsed Struct</h2>
+        </div>
+        <pre id="parsedOut" class="code-out"></pre>
+      </div>
+
+      <div id="extraCard" class="card hidden">
+        <div class="card-header">
+          <h2 class="card-title">Unknown Fields (<code>Postback.Extra</code>)</h2>
+        </div>
+        <pre id="extraOut" class="code-out"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="wasm_exec.js"></script>
+  <script>
+    const POSTBACK_PRESETS = {
+      v40: {
+        publicKey: "",
+        payload: {
+          "version": "4.0",
+          "ad-network-id": "com.example",
+          "source-identifier": "5239",
+          "app-id": 525463029,
+          "transaction-id": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+          "redownload": false,
+          "source-domain": "example.com",
+          "fidelity-type": 1,
+          "did-win": true,
+          "conversion-value": 63,
+          "postback-sequence-index": 0,
+          "attribution-signature": "MEUCIGRmSMrqedNu6uaHyhVcifs118R5z/AB6cvRaKrRRHWRAiEAv96ne3dKQ5kJpbsfk4eYiePmrZUU6sQmo+7zfP/1Bxo="
+        }
+      },
+      v40Coarse: {
+        publicKey: "",
+        payload: {
+          "version": "4.0",
+          "ad-network-id": "com.example",
+          "source-identifier": "39",
+          "app-id": 525463029,
+          "transaction-id": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e31",
+          "redownload": false,
+          "source-domain": "example.com",
+          "fidelity-type": 1,
+          "did-win": true,
+          "coarse-conversion-value": "high",
+          "postback-sequence-index": 0,
+          "attribution-signature": "MEUCIQD4rX6eh38qEhuUKHdap345UbmlzA7KEZ1bhWZuYM8MJwIgMnyiiZe6heabDkGwOaKBYrUXQhKtF3P/ERHqkR/XpuA="
+        }
+      },
+      v30: {
+        publicKey: "",
+        payload: {
+          "version": "3.0",
+          "ad-network-id": "example123.skadnetwork",
+          "campaign-id": 42,
+          "transaction-id": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
+          "app-id": 525463029,
+          "attribution-signature": "MEYCIQD5eq3AUlamORiGovqFiHWI4RZT/PrM3VEiXUrsC+M51wIhAPMANZA9c07raZJ64gVaXhB9+9yZj/X6DcNxONdccQij",
+          "redownload": true,
+          "source-app-id": 1234567891,
+          "fidelity-type": 1,
+          "conversion-value": 20,
+          "did-win": true
+        }
+      },
+      v21: {
+        publicKey: "",
+        payload: {
+          "version": "2.1",
+          "ad-network-id": "com.example",
+          "campaign-id": 42,
+          "transaction-id": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
+          "app-id": 525463029,
+          "attribution-signature": "MEUCID6rbq3qt4GvFaAaynh5/LAcvn1d8CQTRhrZhLIxLKntAiEAo7IrvoMw6u2qDg6Tr5vIsEHXjlLkPlCOL0ojJcEh3Qw=",
+          "redownload": true,
+          "source-app-id": 1234567891,
+          "conversion-value": 20
+        }
+      },
+      v20P192: {
+        publicKey: "MEkwEwYHKoZIzj0CAQYIKoZIzj0DAQEDMgAEt8fVIkC1D8BMRe/ptxNCM2NkL+BmiMgLuUi7R9YbM/fGozqSF7YP2Yl+jCVOkDeD",
+        payload: {
+          "version": "2.0",
+          "ad-network-id": "com.example",
+          "campaign-id": 42,
+          "app-id": 525463029,
+          "transaction-id": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
+          "redownload": true,
+          "source-app-id": 1234567891,
+          "conversion-value": 20,
+          "attribution-signature": "MDUCGBIjPC8bpCRqD+6NN9glSvEQpXeWWntJ2wIZAMECrFWgupbG6syizQcr0274kvyw2RMoqg=="
+        }
+      },
+      tampered: {
+        publicKey: "",
+        payload: {
+          "version": "3.0",
+          "ad-network-id": "example123.skadnetwork",
+          "campaign-id": 42,
+          "transaction-id": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
+          "app-id": 525463029,
+          "redownload": true,
+          "fidelity-type": 1,
+          "did-win": false,
+          "conversion-value": 63,
+          "attribution-signature": "MEUCIQ=="
+        }
+      },
+      badSig: {
+        publicKey: "",
+        payload: {
+          "version": "4.0",
+          "ad-network-id": "com.example",
+          "source-identifier": "5239",
+          "app-id": 525463029,
+          "transaction-id": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+          "redownload": false,
+          "source-domain": "example.com",
+          "fidelity-type": 1,
+          "did-win": true,
+          "conversion-value": 63,
+          "postback-sequence-index": 0,
+          "attribution-signature": "MEUCIGRmSMrqedNu6uaHyhVcifs118R5z/AB6cvRaKrRRHWRAiEAv96ne3dKQ5kJpbsfk4eYiePmrZUU6sQmo+7zfP/1Bxp="
+        }
+      }
+    };
+
+    const IMPRESSION_PRESETS = {
+      imp40App: {
+        "version": "4.0",
+        "ad-network-id": "example123.skadnetwork",
+        "source-identifier": "5239",
+        "itunes-item-id": 525463029,
+        "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+        "source-app-id": 1234567891,
+        "fidelity-type": 1,
+        "timestamp": 1672531199000
+      },
+      imp40Web: {
+        "version": "4.0",
+        "ad-network-id": "example123.skadnetwork",
+        "source-identifier": "5239",
+        "itunes-item-id": 525463029,
+        "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e31",
+        "source-domain": "ads.example.com",
+        "fidelity-type": 1,
+        "timestamp": 1672531199000
+      },
+      imp40View: {
+        "version": "4.0",
+        "ad-network-id": "example123.skadnetwork",
+        "source-identifier": "42",
+        "itunes-item-id": 525463029,
+        "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e32",
+        "source-app-id": 1234567891,
+        "fidelity-type": 0,
+        "timestamp": 1672531199000
+      },
+      imp30: {
+        "version": "3.0",
+        "ad-network-id": "example123.skadnetwork",
+        "campaign-id": 42,
+        "itunes-item-id": 525463029,
+        "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
+        "source-app-id": 1234567891,
+        "fidelity-type": 1,
+        "timestamp": 1594406343000
+      },
+      imp21: {
+        "version": "2.1",
+        "ad-network-id": "example123.skadnetwork",
+        "campaign-id": 42,
+        "itunes-item-id": 525463029,
+        "nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e28",
+        "source-app-id": 1234567891,
+        "timestamp": 1594406341000
+      },
+      impInvalid: {
+        "version": "4.0",
+        "ad-network-id": "Example123.skadnetwork",
+        "source-identifier": "5239",
+        "itunes-item-id": 525463029,
+        "nonce": "6AAFB7A5-0170-41B5-BBE4-FE71DEDF1E30",
+        "source-domain": "ads.example.com",
+        "fidelity-type": 0,
+        "timestamp": 1672531199000
+      }
+    };
+
+    const ERROR_LABELS = {
+      invalid_json: "Invalid JSON (ErrInvalidJSON)",
+      unsupported_version: "Unsupported SKAdNetwork Version (ErrUnsupportedVersion)",
+      schema_violation: "Schema Violation (ErrSchemaViolation)",
+      invalid_signature: "Invalid Signature (ErrInvalidSignature)",
+      invalid_public_key: "Invalid Public Key",
+      invalid_private_key: "Invalid Private Key"
+    };
+
+    // DOM Elements
+    const postbackPresetsEl = document.getElementById("postbackPresets");
+    const impressionPresetsEl = document.getElementById("impressionPresets");
+    const postbackInputCardEl = document.getElementById("postbackInputCard");
+    const impressionInputCardEl = document.getElementById("impressionInputCard");
+
+    const postbackPayloadEl = document.getElementById("postbackPayload");
+    const permissiveEl = document.getElementById("permissive");
+    const skipSigEl = document.getElementById("skipSignature");
+    const postbackPublicKeyEl = document.getElementById("postbackPublicKey");
+    const postbackKeyDetailsEl = document.getElementById("postbackKeyDetails");
+    const postbackKeyBadgeEl = document.getElementById("postbackKeyBadge");
+
+    const impressionPayloadEl = document.getElementById("impressionPayload");
+    const impressionSignControlsEl = document.getElementById("impressionSignControls");
+    const impressionVerifyControlsEl = document.getElementById("impressionVerifyControls");
+    const impressionPrivateKeyEl = document.getElementById("impressionPrivateKey");
+    const derivedPubDetailsEl = document.getElementById("derivedPubDetails");
+    const derivedPubOutEl = document.getElementById("derivedPubOut");
+    const impressionSigInputEl = document.getElementById("impressionSigInput");
+    const impressionVerifyPubKeyEl = document.getElementById("impressionVerifyPubKey");
+
+    const statusBannerEl = document.getElementById("statusBanner");
+    const statusTitleEl = document.getElementById("statusTitle");
+    const statusMetaEl = document.getElementById("statusMeta");
+    const modeNoticeEl = document.getElementById("modeNotice");
+    const issuesCardEl = document.getElementById("issuesCard");
+    const issuesListEl = document.getElementById("issuesList");
+    const signatureResultCardEl = document.getElementById("signatureResultCard");
+    const signatureOutEl = document.getElementById("signatureOut");
+    const signableCardEl = document.getElementById("signableCard");
+    const signableTokensEl = document.getElementById("signableTokens");
+    const parsedCardEl = document.getElementById("parsedCard");
+    const parsedCardTitleEl = document.getElementById("parsedCardTitle");
+    const parsedOutEl = document.getElementById("parsedOut");
+    const extraCardEl = document.getElementById("extraCard");
+    const extraOutEl = document.getElementById("extraOut");
+
+    let wasmReady = false;
+    let activeMode = "postback";       // "postback" | "impression"
+    let activeImpAction = "sign";      // "sign" | "verify"
+    let lastSignable = "";
+    let lastGeneratedSig = "";
+    let lastTestKeypair = null;        // { privateKeyPEM, publicKeyPEM, publicKeyBase64 }
+
+    function setMode(mode) {
+      activeMode = mode;
+      document.querySelectorAll(".mode-tab").forEach(tab => {
+        const isCurrent = tab.dataset.mode === mode;
+        tab.classList.toggle("active", isCurrent);
+        tab.setAttribute("aria-selected", String(isCurrent));
+      });
+      postbackPresetsEl.classList.toggle("hidden", mode !== "postback");
+      postbackInputCardEl.classList.toggle("hidden", mode !== "postback");
+      impressionPresetsEl.classList.toggle("hidden", mode !== "impression");
+      impressionInputCardEl.classList.toggle("hidden", mode !== "impression");
+      evaluateCurrent();
+    }
+
+    function setImpAction(action) {
+      activeImpAction = action;
+      document.querySelectorAll("[data-imp-action]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.impAction === action);
+      });
+      impressionSignControlsEl.classList.toggle("hidden", action !== "sign");
+      impressionVerifyControlsEl.classList.toggle("hidden", action !== "verify");
+      evaluateCurrent();
+    }
+
+    function generateNewTestKeypair() {
+      if (!wasmReady) return;
+      const kp = JSON.parse(window.skadnetworkGenerateKeypair());
+      if (!kp.ok) return;
+      lastTestKeypair = kp;
+      impressionPrivateKeyEl.value = kp.privateKeyPEM;
+      impressionVerifyPubKeyEl.value = kp.publicKeyBase64;
+      derivedPubOutEl.textContent =
+        "# Base64 SPKI DER (Apple ad network registration format)\n" +
+        kp.publicKeyBase64 +
+        "\n\n# SPKI PEM\n" +
+        kp.publicKeyPEM;
+      derivedPubDetailsEl.classList.remove("hidden");
+    }
+
+    function evaluateCurrent() {
+      if (!wasmReady) return;
+      if (activeMode === "postback") {
+        runPostbackValidation();
+      } else if (activeImpAction === "sign") {
+        runImpressionSign();
+      } else {
+        runImpressionVerify();
+      }
+    }
+
+    function runPostbackValidation() {
+      const hasKey = postbackPublicKeyEl.value.trim().length > 0;
+      postbackKeyBadgeEl.classList.toggle("hidden", !hasKey);
+
+      const res = JSON.parse(window.skadnetworkValidate(JSON.stringify({
+        payload: postbackPayloadEl.value,
+        permissive: permissiveEl.checked,
+        skipSignature: skipSigEl.checked,
+        publicKey: postbackPublicKeyEl.value
+      })));
+
+      signatureResultCardEl.classList.add("hidden");
+
+      const notices = [];
+      if (res.signatureSkipped) {
+        notices.push("Cryptographic signature check was skipped (-skip-signature).");
+      } else if (res.usingCustomKey) {
+        notices.push("Verified against your custom public key instead of Apple's built-in keys.");
+      }
+      renderNotice(notices);
+
+      if (res.valid) {
+        const curve = res.postback.version === "2.0" ? "NIST P-192" : "NIST P-256";
+        setBanner(true,
+          `Valid SKAdNetwork ${res.postback.version} postback`,
+          res.signatureSkipped
+            ? "Schema and cross-field rules passed (signature skipped)"
+            : res.usingCustomKey
+              ? "Schema and custom ECDSA signature verified"
+              : `Schema and Apple ${curve} ECDSA signature verified`
+        );
+      } else {
+        setBanner(false,
+          ERROR_LABELS[res.errorKind] || "Validation Failed",
+          formatIssueSummary(res)
+        );
+      }
+
+      renderIssues(res.valid ? [] : res.issues);
+      renderSignable(res.signableString, res.signableParts);
+      renderParsed(res.valid ? res.postback : null, "Parsed *skadnetwork.Postback");
+      renderExtra(res.valid ? res.extra : null);
+    }
+
+    function runImpressionSign() {
+      // Hide derived test key box if the user pasted a different private key
+      const matchesTestKey = lastTestKeypair &&
+        impressionPrivateKeyEl.value.trim() === lastTestKeypair.privateKeyPEM;
+      derivedPubDetailsEl.classList.toggle("hidden", !matchesTestKey);
+
+      const res = JSON.parse(window.skadnetworkSignImpression(JSON.stringify({
+        payload: impressionPayloadEl.value,
+        privateKey: impressionPrivateKeyEl.value
+      })));
+
+      extraCardEl.classList.add("hidden");
+      renderNotice(matchesTestKey
+        ? ["Signed using an ephemeral in-browser test P-256 keypair. Paste your own private key above for production testing."]
+        : []
+      );
+
+      if (res.valid) {
+        lastGeneratedSig = res.signature;
+        signatureOutEl.textContent = res.signature;
+        signatureResultCardEl.classList.remove("hidden");
+        setBanner(true,
+          `Signed SKAdNetwork ${res.impression.version} ad impression`,
+          "Impression schema validated and ECDSA-SHA256 (NIST P-256) signature generated"
+        );
+      } else {
+        lastGeneratedSig = "";
+        signatureResultCardEl.classList.add("hidden");
+        setBanner(false,
+          ERROR_LABELS[res.errorKind] || "Signing Failed",
+          formatIssueSummary(res)
+        );
+      }
+
+      renderIssues(res.valid ? [] : res.issues);
+      renderSignable(res.signableString, res.signableParts);
+      renderParsed(res.impression || null, "Parsed *skadnetwork.Impression");
+    }
+
+    function runImpressionVerify() {
+      const res = JSON.parse(window.skadnetworkVerifyImpression(JSON.stringify({
+        payload: impressionPayloadEl.value,
+        signature: impressionSigInputEl.value,
+        publicKey: impressionVerifyPubKeyEl.value
+      })));
+
+      signatureResultCardEl.classList.add("hidden");
+      extraCardEl.classList.add("hidden");
+      renderNotice([]);
+
+      if (res.valid) {
+        setBanner(true,
+          `Verified SKAdNetwork ${res.impression.version} ad impression signature`,
+          "Impression schema and NIST P-256 ECDSA signature match"
+        );
+      } else {
+        setBanner(false,
+          ERROR_LABELS[res.errorKind] || "Verification Failed",
+          formatIssueSummary(res)
+        );
+      }
+
+      renderIssues(res.valid ? [] : res.issues);
+      renderSignable(res.signableString, res.signableParts);
+      renderParsed(res.valid ? res.impression : null, "Parsed *skadnetwork.Impression");
+    }
+
+    function setBanner(valid, title, meta) {
+      statusBannerEl.className = "status-banner " + (valid ? "valid" : "invalid");
+      statusTitleEl.textContent = title;
+      statusMetaEl.textContent = meta;
+    }
+
+    function formatIssueSummary(res) {
+      if (res.issues && res.issues.length > 0) {
+        return `${res.issues.length} issue${res.issues.length === 1 ? "" : "s"} found`;
+      }
+      return res.errorMessage || "";
+    }
+
+    function renderNotice(notices) {
+      if (notices && notices.length > 0) {
+        modeNoticeEl.textContent = notices.join(" ");
+        modeNoticeEl.classList.remove("hidden");
+      } else {
+        modeNoticeEl.classList.add("hidden");
+      }
+    }
+
+    function renderIssues(issues) {
+      issuesListEl.innerHTML = "";
+      if (issues && issues.length > 0) {
+        for (const issue of issues) {
+          const li = document.createElement("li");
+          if (issue.field) {
+            const code = document.createElement("code");
+            code.textContent = issue.field;
+            li.appendChild(code);
+            li.appendChild(document.createTextNode(": " + issue.message));
+          } else {
+            li.textContent = issue.message;
+          }
+          issuesListEl.appendChild(li);
+        }
+        issuesCardEl.classList.remove("hidden");
+      } else {
+        issuesCardEl.classList.add("hidden");
+      }
+    }
+
+    function renderSignable(signableStr, parts) {
+      lastSignable = signableStr || "";
+      signableTokensEl.innerHTML = "";
+      if (parts && parts.length > 0 && lastSignable !== "") {
+        parts.forEach((part, idx) => {
+          if (idx > 0) {
+            const sep = document.createElement("span");
+            sep.className = "token-sep";
+            sep.title = "Unicode U+2063 INVISIBLE SEPARATOR";
+            sep.textContent = "U+2063";
+            signableTokensEl.appendChild(sep);
+          }
+          const span = document.createElement("span");
+          span.className = "token-val";
+          span.textContent = part;
+          signableTokensEl.appendChild(span);
+        });
+        signableCardEl.classList.remove("hidden");
+      } else {
+        signableCardEl.classList.add("hidden");
+      }
+    }
+
+    function renderParsed(obj, title) {
+      if (obj) {
+        parsedCardTitleEl.textContent = title;
+        parsedOutEl.textContent = JSON.stringify(obj, null, 2);
+        parsedCardEl.classList.remove("hidden");
+      } else {
+        parsedCardEl.classList.add("hidden");
+      }
+    }
+
+    function renderExtra(extra) {
+      if (extra && Object.keys(extra).length > 0) {
+        extraOutEl.textContent = JSON.stringify(extra, null, 2);
+        extraCardEl.classList.remove("hidden");
+      } else {
+        extraCardEl.classList.add("hidden");
+      }
+    }
+
+    function flashButton(btn, label) {
+      const orig = btn.innerHTML;
+      btn.textContent = label;
+      setTimeout(() => { btn.innerHTML = orig; }, 1200);
+    }
+
+    // Event Listeners
+    document.querySelectorAll(".mode-tab").forEach(tab => {
+      tab.addEventListener("click", () => setMode(tab.dataset.mode));
+    });
+
+    document.querySelectorAll("[data-imp-action]").forEach(btn => {
+      btn.addEventListener("click", () => setImpAction(btn.dataset.impAction));
+    });
+
+    postbackPresetsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-preset]");
+      if (!btn) return;
+      const preset = POSTBACK_PRESETS[btn.dataset.preset];
+      if (!preset) return;
+      postbackPayloadEl.value = JSON.stringify(preset.payload, null, 2);
+      postbackPublicKeyEl.value = preset.publicKey || "";
+      skipSigEl.checked = false;
+      if (preset.publicKey) postbackKeyDetailsEl.open = true;
+      postbackPresetsEl.querySelectorAll("button[data-preset]").forEach(b => {
+        b.classList.toggle("active", b === btn);
+      });
+      evaluateCurrent();
+    });
+
+    impressionPresetsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-imp-preset]");
+      if (!btn) return;
+      const preset = IMPRESSION_PRESETS[btn.dataset.impPreset];
+      if (!preset) return;
+      impressionPayloadEl.value = JSON.stringify(preset, null, 2);
+      impressionPresetsEl.querySelectorAll("button[data-imp-preset]").forEach(b => {
+        b.classList.toggle("active", b === btn);
+      });
+      evaluateCurrent();
+    });
+
+    [postbackPayloadEl, postbackPublicKeyEl].forEach(el => el.addEventListener("input", () => {
+      postbackPresetsEl.querySelectorAll("button[data-preset]").forEach(b => b.classList.remove("active"));
+      evaluateCurrent();
+    }));
+
+    [permissiveEl, skipSigEl].forEach(el => el.addEventListener("change", evaluateCurrent));
+
+    [impressionPayloadEl, impressionPrivateKeyEl, impressionSigInputEl, impressionVerifyPubKeyEl].forEach(el => {
+      el.addEventListener("input", () => {
+        if (el === impressionPayloadEl) {
+          impressionPresetsEl.querySelectorAll("button[data-imp-preset]").forEach(b => b.classList.remove("active"));
+        }
+        evaluateCurrent();
+      });
+    });
+
+    document.getElementById("clearPostbackKeyBtn").addEventListener("click", () => {
+      postbackPublicKeyEl.value = "";
+      evaluateCurrent();
+    });
+
+    document.getElementById("formatPostbackBtn").addEventListener("click", () => {
+      try {
+        postbackPayloadEl.value = JSON.stringify(JSON.parse(postbackPayloadEl.value), null, 2);
+      } catch (_) {}
+      evaluateCurrent();
+    });
+
+    document.getElementById("formatImpressionBtn").addEventListener("click", () => {
+      try {
+        impressionPayloadEl.value = JSON.stringify(JSON.parse(impressionPayloadEl.value), null, 2);
+      } catch (_) {}
+      evaluateCurrent();
+    });
+
+    document.getElementById("freshNonceBtn").addEventListener("click", () => {
+      try {
+        const obj = JSON.parse(impressionPayloadEl.value);
+        obj.nonce = crypto.randomUUID().toLowerCase();
+        obj.timestamp = Date.now();
+        impressionPayloadEl.value = JSON.stringify(obj, null, 2);
+        evaluateCurrent();
+      } catch (_) {}
+    });
+
+    document.getElementById("genKeypairBtn").addEventListener("click", (e) => {
+      generateNewTestKeypair();
+      flashButton(e.currentTarget, "Generated!");
+      evaluateCurrent();
+    });
+
+    document.getElementById("signTestPostbackBtn").addEventListener("click", () => {
+      if (!wasmReady) return;
+      const res = JSON.parse(window.skadnetworkSignTest(postbackPayloadEl.value, permissiveEl.checked));
+      if (!res.ok) {
+        setBanner(false, "Cannot Sign Invalid Postback", formatIssueSummary(res));
+        renderIssues(res.issues || [{ message: res.errorMessage }]);
+        return;
+      }
+      postbackPayloadEl.value = res.signedPayload;
+      postbackPublicKeyEl.value = res.publicKeyPEM;
+      skipSigEl.checked = false;
+      postbackKeyDetailsEl.open = true;
+      evaluateCurrent();
+    });
+
+    document.getElementById("copySigBtn").addEventListener("click", (e) => {
+      if (!lastGeneratedSig) return;
+      navigator.clipboard.writeText(lastGeneratedSig);
+      flashButton(e.currentTarget, "Copied!");
+    });
+
+    document.getElementById("sendToVerifyBtn").addEventListener("click", () => {
+      if (!lastGeneratedSig) return;
+      impressionSigInputEl.value = lastGeneratedSig;
+      if (lastTestKeypair && impressionPrivateKeyEl.value.trim() === lastTestKeypair.privateKeyPEM) {
+        impressionVerifyPubKeyEl.value = lastTestKeypair.publicKeyBase64;
+      }
+      setImpAction("verify");
+    });
+
+    document.getElementById("copyEscapedBtn").addEventListener("click", (e) => {
+      if (!lastSignable) return;
+      navigator.clipboard.writeText(lastSignable.replaceAll("\u2063", "\\u2063"));
+      flashButton(e.currentTarget, "Copied!");
+    });
+
+    document.getElementById("copyRawBtn").addEventListener("click", (e) => {
+      if (!lastSignable) return;
+      navigator.clipboard.writeText(lastSignable);
+      flashButton(e.currentTarget, "Copied!");
+    });
+
+    // Populate initial presets immediately while WASM boots
+    postbackPayloadEl.value = JSON.stringify(POSTBACK_PRESETS.v40.payload, null, 2);
+    impressionPayloadEl.value = JSON.stringify(IMPRESSION_PRESETS.imp40App, null, 2);
+
+    async function bootWasm() {
+      try {
+        const go = new Go();
+        const wasmResp = fetch("skadnetwork.wasm", { cache: "no-cache" });
+        let result;
+        if (WebAssembly.instantiateStreaming) {
+          result = await WebAssembly.instantiateStreaming(wasmResp, go.importObject);
+        } else {
+          const resp = await wasmResp;
+          const bytes = await resp.arrayBuffer();
+          result = await WebAssembly.instantiate(bytes, go.importObject);
+        }
+        go.run(result.instance);
+        wasmReady = true;
+        if (typeof window.skadnetworkGenerateKeypair === "function") {
+          generateNewTestKeypair();
+        }
+        evaluateCurrent();
+      } catch (err) {
+        statusBannerEl.className = "status-banner invalid";
+        statusTitleEl.textContent = "Failed to load WebAssembly runtime";
+        statusMetaEl.textContent = String(err);
+      }
+    }
+
+    bootWasm();
+  </script>
+</body>
+</html>

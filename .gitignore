@@ -1,6 +1,8 @@
 # Binaries and build outputs
 /skadnetwork
 /validator
+playground/*.wasm
+playground/wasm_exec.js
 *.exe
 *.exe~
 *.dll
