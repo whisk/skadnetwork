@@ -2,22 +2,22 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/whisk/skadnetwork.svg)](https://pkg.go.dev/github.com/whisk/skadnetwork)
 
-Go library and command-line tool for validating [Apple SKAdNetwork](https://developer.apple.com/documentation/storekit/skadnetwork) install-validation postbacks, versions 2.0, 2.1, 2.2, 3.0 and 4.0.
-
-A postback is a JSON message that Apple sends to an ad network after an ad leads to an app install. This package checks that a postback was signed by Apple and that its contents comply with Apple's standards.
+Go library and command-line tool for validating [Apple SKAdNetwork](https://developer.apple.com/documentation/storekit/skadnetwork) install-validation postbacks (versions 2.0, 2.1, 2.2, 3.0, and 4.0) and signing ad impressions (versions 2.1, 2.2, 3.0, and 4.0).
 
 ## Features
 
-* Verifies Apple's signature for all supported versions, including 2.0.
-* Verifies the schema, value ranges, and mutually exclusive fields.
-* Strict (default) and permissive validation modes.
+* Validates Apple's postback signature for versions 2.0–4.0 (including NIST P-192 for 2.0).
+* Signs and verifies ad network impressions (StoreKit-rendered, view-through, and web ads) for versions 2.1–4.0 using NIST P-256 keys (PKCS#8 or SEC 1, PEM or Base64 DER).
+* Verifies schemas, value ranges, lowercase UUID/identifier rules, and mutually exclusive fields.
+* Strict (default) and permissive postback validation modes.
 * Supports custom public keys for testing.
 * No external dependencies. Requires Go 1.22 or newer.
 
 ## Limitations
 
-* Unsigned fields (for example, `conversion-value`) are verified only for format and range, not for authenticity.
-* SKAdNetwork 1.0 is not supported.
+* Unsigned postback fields (for example, `conversion-value`) are verified only for format and range, not for authenticity.
+* Postback validation supported for versions 2.0–4.0.
+* Ad impression signing supported for versions 2.1-4.0.
 * [AdAttributionKit](https://developer.apple.com/documentation/adattributionkit) is not supported.
 
 ## Installation
@@ -74,12 +74,12 @@ func main() {
 
 On success you get a `*Postback` with one field per postback parameter. Fields that a postback may not have, such as `ConversionValue` or `DidWin`, are pointers and are `nil` when the parameter is missing.
 
-### Errors
+#### Validation errors
 
-Every error returned by `Validate` is a `*ValidationError`. Its `Issues` field lists the problems found, each with the field name and a message. To find out what kind of problem it is, use `errors.Is` with one of these values:
+Every validation error returned by `Validate`, `ValidateString`, or `ValidateReader` (other than underlying `io.Reader` I/O errors) is a `*ValidationError`. Its `Issues` field lists the problems found, each with the field name and a message. Use `errors.Is` to match the category:
 
-* `ErrInvalidJSON`: the input is not a single JSON object, has duplicate keys, or is too large.
-* `ErrUnsupportedVersion`: the `version` field has a value this package doesn't support. This can mean that Apple released a new version, so you may want to keep such postbacks instead of dropping them.
+* `ErrInvalidJSON`: the input is not a single JSON object, has duplicate keys, or exceeds the 64 KiB limit in `ValidateReader`.
+* `ErrUnsupportedVersion`: the `version` field is not supported. This can mean that Apple released a new version, so you may want to keep such postbacks instead of dropping them.
 * `ErrSchemaViolation`: one or more fields are missing, have the wrong type or value, or appear in a combination Apple doesn't send.
 * `ErrInvalidSignature`: `attribution-signature` is not valid Base64 or doesn't match the postback.
 
@@ -92,9 +92,9 @@ case errors.Is(err, skadnetwork.ErrInvalidSignature):
 }
 ```
 
-### Options
+#### Validator options
 
-To change the defaults, create a validator with `NewValidator`:
+To change postback validation defaults, create a validator with `NewValidator`:
 
 ```go
 validator := skadnetwork.NewValidator(
@@ -109,9 +109,9 @@ Available options:
 * `WithPublicKey(key)` and `WithECDSAPublicKey(key)` set your own public key. It replaces Apple's keys, so every postback is checked against this key regardless of its version. `ParsePublicKey` reads a P-256 or P-192 key in Base64 DER or PEM format.
 * `WithSkipSignatureVerification()` turns off the signature check. Use it only in tests.
 
-A validator can't be changed after it is created and can be used from multiple goroutines, so you can create one at startup and share it.
+A validator can't be changed after it is created and is safe for concurrent use across goroutines, so you can create one at startup and share it.
 
-### HTTP handler
+#### HTTP handler
 
 ```go
 validator := skadnetwork.NewValidator()
@@ -136,42 +136,129 @@ If Apple doesn't get a 200 response, it resends the postback up to nine times ov
 
 `ValidateReader` reads at most 64 KiB. Larger input is rejected with `ErrInvalidJSON`.
 
+### Signing an ad impression
+
+`skadnetwork.NewSigner` creates an immutable, goroutine-safe signer from your ad network's NIST P-256 private key (`PRIVATE KEY` PKCS#8 or `EC PRIVATE KEY` SEC 1, PEM or Base64 DER). `Signer.Sign` validates every field of `*Impression` before signing:
+
+```go
+privKey, err := skadnetwork.ParsePrivateKey(privateKeyPEM)
+if err != nil {
+	log.Fatal(err)
+}
+signer, err := skadnetwork.NewSigner(privKey)
+if err != nil {
+	log.Fatal(err)
+}
+
+sourceID := "5239"
+sourceAppID := int64(1234567891)
+fidelity := skadnetwork.FidelityStoreKitRendered
+
+sig, err := signer.Sign(&skadnetwork.Impression{
+	Version:          "4.0",
+	AdNetworkID:      "example123.skadnetwork",
+	SourceIdentifier: &sourceID,
+	ITunesItemID:     525463029,
+	Nonce:            "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+	SourceAppID:      &sourceAppID,
+	FidelityType:     &fidelity,
+	Timestamp:        time.Now().UnixMilli(),
+})
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+For SKAdNetwork 4.0 web ads, set `SourceDomain` instead of `SourceAppID` (with `FidelityType` set to `FidelityStoreKitRendered`, i.e. `1`). Use `signer.Verify(imp, sig)` or `skadnetwork.VerifyImpression(imp, sig, pubKey)` to verify an impression signature, or `ParseImpression` / `ParseImpressionReader` (capped at 64 KiB) to parse impressions from JSON.
+
+#### Signing errors
+
+Key setup errors from `ParsePrivateKey`, `ParseDERPrivateKey`, `PrivateKeyFromECDSA`, and `NewSigner` are returned as standard errors (for example, malformed PEM/DER or a non-P-256 curve).
+
+Impression validation, parsing, signing, and verification errors from `Impression.Validate`, `ParseImpression*`, `Signer.Sign`, `Signer.Verify`, and `VerifyImpression` return a `*ValidationError` with field-level `Issues`. Use `errors.Is` to match the category:
+
+* `ErrInvalidJSON`: (from `ParseImpression`, `ParseImpressionString`, or `ParseImpressionReader`) the input is not a single JSON object, has duplicate keys, or exceeds 64 KiB.
+* `ErrUnsupportedVersion`: `version` is not one of `2.1`, `2.2`, `3.0`, or `4.0`.
+* `ErrSchemaViolation`: one or more impression fields are missing, invalid (such as an uppercase `nonce` or `ad-network-id`, or an out-of-range `campaign-id`), or disallowed for the version or ad type.
+* `ErrInvalidSignature`: (from `Signer.Verify` or `VerifyImpression`) the signature is not valid Base64, the public key is not NIST P-256, or signature verification failed.
+
+```go
+sig, err := signer.Sign(imp)
+if err != nil {
+	var valErr *skadnetwork.ValidationError
+	if errors.As(err, &valErr) {
+		for _, issue := range valErr.Issues {
+			log.Printf("invalid impression field: %s", issue)
+		}
+	}
+}
+```
+
 ## Command-line usage
+
+The `skadnetwork` CLI provides two commands: `validate` (for install-validation postbacks) and `sign` (for ad impressions). Run `skadnetwork help <command>` for flags and exit codes.
+
+### `skadnetwork validate`
+
+Validates Apple SKAdNetwork install-validation postbacks (versions 2.0–4.0) from files or stdin:
 
 ```bash
 # Validate one or more files
-skadnetwork testdata/com.example-4.0.json testdata/example123-3.0.json
+skadnetwork validate testdata/com.example-4.0.json testdata/example123-3.0.json
 
 # Read from stdin
-cat testdata/com.example-4.0.json | skadnetwork
+cat testdata/com.example-4.0.json | skadnetwork validate
 
 # Allow unknown fields
-skadnetwork -permissive postback.json
+skadnetwork validate -permissive postback.json
 
 # Print the result as JSON, including the parsed postback
-skadnetwork -json postback.json
+skadnetwork validate -json postback.json
 
 # Print nothing, only set the exit code
-skadnetwork -quiet postback.json
+skadnetwork validate -quiet postback.json
 
 # Use your own public key (Base64 or PEM string, or @path/to/key.pem)
-skadnetwork -public-key @key.pem postback.json
+skadnetwork validate -public-key @key.pem postback.json
 
 # Check fields only, skip the signature check
-skadnetwork -skip-signature postback.json
+skadnetwork validate -skip-signature postback.json
 ```
 
 Normally, valid postbacks are reported to stdout and problems to stderr. With `-json`, all validation results go to stdout.
 
-Exit codes:
+Exit codes for `validate`:
 
 * `0`: all postbacks are valid
-* `1`: at least one postback is invalid (bad JSON, bad fields or bad signature)
-* `2`: wrong arguments, a file can't be read, the public key can't be parsed, or the version isn't supported
+* `1`: at least one postback is invalid (bad JSON, schema violation, or bad signature)
+* `2`: wrong arguments, a file can't be read, the public key can't be parsed, or the postback version isn't supported
+
+### `skadnetwork sign`
+
+Signs Apple SKAdNetwork ad impressions (versions 2.1–4.0) from JSON files or stdin using a NIST P-256 private key:
+
+```bash
+# Sign an impression JSON file and print the Base64 signature
+skadnetwork sign -private-key @company_private_key.pem impression.json
+
+# Sign from stdin and output JSON (including the parsed impression and signature)
+cat impression.json | skadnetwork sign -private-key @company_private_key.pem -json
+```
+
+Normally, Base64 signatures are printed to stdout and problems to stderr. With `-json`, all signing results go to stdout.
+
+Exit codes for `sign`:
+
+* `0`: all impressions were signed successfully
+* `1`: at least one impression is invalid (bad JSON or schema violation)
+* `2`: wrong arguments, missing or invalid private key, a file can't be read, signing failed, or the impression version isn't supported
 
 ## Apple documentation references
 
 * [SKAdNetwork](https://developer.apple.com/documentation/storekit/skadnetwork)
+* [Generating the signature to validate StoreKit-rendered ads](https://developer.apple.com/documentation/storekit/generating-the-signature-to-validate-storekit-rendered-ads)
+* [Generating the signature to validate view-through ads](https://developer.apple.com/documentation/storekit/generating-the-signature-to-validate-view-through-ads)
+* [Generating a signature for attributable web ads](https://developer.apple.com/documentation/skadnetworkforwebads/generating-a-signature-for-attributable-web-ads)
 * [Identifying the parameters in install-validation postbacks](https://developer.apple.com/documentation/storekit/identifying-the-parameters-in-install-validation-postbacks)
 * [Verifying an install-validation postback](https://developer.apple.com/documentation/storekit/verifying-an-install-validation-postback)
 * [Combining parameters for previous SKAdNetwork postback versions](https://developer.apple.com/documentation/storekit/combining-parameters-for-previous-skadnetwork-postback-versions)

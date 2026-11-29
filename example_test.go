@@ -206,3 +206,59 @@ func ExamplePostback_SignableString() {
 	// Output:
 	// "2.1\u2063com.example\u206342\u2063525463029\u20636aafb7a5-0170-41b5-bbe4-fe71dedf1e28\u2063true"
 }
+
+func ExampleSigner_Sign() {
+	privKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	signer, err := skadnetwork.NewSignerFromECDSA(privKey)
+	if err != nil {
+		panic(err)
+	}
+
+	sourceID := "5239"
+	sourceAppID := int64(1234567891)
+	fidelity := skadnetwork.FidelityStoreKitRendered
+
+	imp := &skadnetwork.Impression{
+		Version:          "4.0",
+		AdNetworkID:      "example123.skadnetwork",
+		SourceIdentifier: &sourceID,
+		ITunesItemID:     525463029,
+		Nonce:            "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+		SourceAppID:      &sourceAppID,
+		FidelityType:     &fidelity,
+		Timestamp:        1672531199000,
+	}
+
+	sig, err := signer.Sign(imp)
+	if err != nil {
+		panic(err)
+	}
+
+	fmt.Println("verified:", signer.Verify(imp, sig) == nil)
+	// Output:
+	// verified: true
+}
+
+func ExampleImpression_SignableString() {
+	sourceID := "5239"
+	domain := "example.com"
+	fidelity := skadnetwork.FidelityStoreKitRendered
+
+	imp := &skadnetwork.Impression{
+		Version:          "4.0",
+		AdNetworkID:      "com.example",
+		SourceIdentifier: &sourceID,
+		ITunesItemID:     525463029,
+		Nonce:            "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+		SourceDomain:     &domain,
+		FidelityType:     &fidelity,
+		Timestamp:        1672531199000,
+	}
+
+	fmt.Printf("%q\n", imp.SignableString())
+	// Output:
+	// "4.0\u2063com.example\u20635239\u2063525463029\u20636aafb7a5-0170-41b5-bbe4-fe71dedf1e30\u2063example.com\u20631\u20631672531199000"
+}

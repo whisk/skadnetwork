@@ -2,14 +2,81 @@ package main
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/whisk/skadnetwork"
 )
 
-func TestCLIValidFileAndStdin(t *testing.T) {
+func TestCLITopLevelDispatchAndHelp(t *testing.T) {
+	var out, errOut bytes.Buffer
+
+	// Missing subcommand -> exitError (2)
+	if code := run(nil, nil, &out, &errOut); code != exitError {
+		t.Fatalf("expected exit %d with no args, got %d", exitError, code)
+	}
+	if !strings.Contains(errOut.String(), "validate") || !strings.Contains(errOut.String(), "sign") {
+		t.Fatalf("expected top-level usage on stderr, got %q", errOut.String())
+	}
+
+	// Unknown subcommand -> exitError (2)
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"unknown"}, nil, &out, &errOut); code != exitError {
+		t.Fatalf("expected exit %d for unknown command, got %d", exitError, code)
+	}
+
+	// Passing a postback file without subcommand -> exitError (2)
+	samplePath := filepath.Join("..", "..", "testdata", "com.example-4.0.json")
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{samplePath}, nil, &out, &errOut); code != exitError {
+		t.Fatalf("expected exit %d without explicit subcommand, got %d", exitError, code)
+	}
+
+	// Top-level -h and help -> exitOK (0)
+	for _, helpArgs := range [][]string{{"-h"}, {"--help"}, {"help"}} {
+		out.Reset()
+		errOut.Reset()
+		if code := run(helpArgs, nil, &out, &errOut); code != exitOK {
+			t.Fatalf("expected exit 0 for %v, got %d", helpArgs, code)
+		}
+		if !strings.Contains(out.String(), "validate") || !strings.Contains(out.String(), "sign") {
+			t.Fatalf("expected subcommands in %v output, got %q", helpArgs, out.String())
+		}
+	}
+
+	// Distinct exit code descriptions in validate vs sign help
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"help", "validate"}, nil, &out, &errOut); code != exitOK {
+		t.Fatalf("expected exit 0 for help validate, got %d", code)
+	}
+	validateHelp := out.String()
+	if !strings.Contains(validateHelp, "all postbacks are valid") || !strings.Contains(validateHelp, "bad signature") {
+		t.Fatalf("expected validate exit codes in help validate, got %q", validateHelp)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"help", "sign"}, nil, &out, &errOut); code != exitOK {
+		t.Fatalf("expected exit 0 for help sign, got %d", code)
+	}
+	signHelp := out.String()
+	if !strings.Contains(signHelp, "all impressions were signed successfully") || strings.Contains(signHelp, "bad signature") {
+		t.Fatalf("expected sign-specific exit codes in help sign, got %q", signHelp)
+	}
+}
+
+func TestCLIValidateFileAndStdin(t *testing.T) {
 	samplePath := filepath.Join("..", "..", "testdata", "com.example-4.0.json")
 	data, err := os.ReadFile(samplePath)
 	if err != nil {
@@ -18,7 +85,7 @@ func TestCLIValidFileAndStdin(t *testing.T) {
 
 	// File argument
 	var out, errOut bytes.Buffer
-	code := run([]string{samplePath}, nil, &out, &errOut)
+	code := run([]string{"validate", samplePath}, nil, &out, &errOut)
 	if code != exitOK {
 		t.Fatalf("expected exit 0, got %d (stderr=%s)", code, errOut.String())
 	}
@@ -26,10 +93,10 @@ func TestCLIValidFileAndStdin(t *testing.T) {
 		t.Fatalf("unexpected stdout: %q", out.String())
 	}
 
-	// Stdin with no args + -json
+	// Stdin with no file args + -json
 	out.Reset()
 	errOut.Reset()
-	code = run([]string{"-json"}, bytes.NewReader(data), &out, &errOut)
+	code = run([]string{"validate", "-json"}, bytes.NewReader(data), &out, &errOut)
 	if code != exitOK {
 		t.Fatalf("expected exit 0 for stdin, got %d (stderr=%s)", code, errOut.String())
 	}
@@ -42,12 +109,12 @@ func TestCLIValidFileAndStdin(t *testing.T) {
 	}
 }
 
-func TestCLIExitCodesAndFlags(t *testing.T) {
+func TestCLIValidateExitCodesAndFlags(t *testing.T) {
 	badSigPath := filepath.Join("..", "..", "testdata", "invalid", "bad-signature.json")
 	futureVerPath := filepath.Join("..", "..", "testdata", "err", "version-from-future.json")
 
 	var out, errOut bytes.Buffer
-	if code := run([]string{badSigPath}, nil, &out, &errOut); code != exitInvalid {
+	if code := run([]string{"validate", badSigPath}, nil, &out, &errOut); code != exitInvalid {
 		t.Fatalf("expected exit %d for bad signature, got %d", exitInvalid, code)
 	}
 	if errOut.Len() == 0 {
@@ -56,13 +123,13 @@ func TestCLIExitCodesAndFlags(t *testing.T) {
 
 	out.Reset()
 	errOut.Reset()
-	if code := run([]string{"-skip-signature", badSigPath}, nil, &out, &errOut); code != exitOK {
+	if code := run([]string{"validate", "-skip-signature", badSigPath}, nil, &out, &errOut); code != exitOK {
 		t.Fatalf("expected exit 0 with -skip-signature, got %d (stderr=%s)", code, errOut.String())
 	}
 
 	out.Reset()
 	errOut.Reset()
-	if code := run([]string{futureVerPath}, nil, &out, &errOut); code != exitError {
+	if code := run([]string{"validate", futureVerPath}, nil, &out, &errOut); code != exitError {
 		t.Fatalf("expected exit %d for unsupported version, got %d", exitError, code)
 	}
 
@@ -81,7 +148,7 @@ func TestCLIExitCodesAndFlags(t *testing.T) {
 	}`
 	out.Reset()
 	errOut.Reset()
-	if code := run([]string{"-quiet"}, strings.NewReader(extraPayload), &out, &errOut); code != exitInvalid {
+	if code := run([]string{"validate", "-quiet"}, strings.NewReader(extraPayload), &out, &errOut); code != exitInvalid {
 		t.Fatalf("expected strict stdin to reject extra field with exit %d, got %d", exitInvalid, code)
 	}
 	if out.Len() != 0 || errOut.Len() != 0 {
@@ -90,7 +157,7 @@ func TestCLIExitCodesAndFlags(t *testing.T) {
 
 	out.Reset()
 	errOut.Reset()
-	if code := run([]string{"-permissive"}, strings.NewReader(extraPayload), &out, &errOut); code != exitOK {
+	if code := run([]string{"validate", "-permissive"}, strings.NewReader(extraPayload), &out, &errOut); code != exitOK {
 		t.Fatalf("expected permissive stdin to accept extra field, got %d (stderr=%s)", code, errOut.String())
 	}
 
@@ -108,17 +175,17 @@ func TestCLIExitCodesAndFlags(t *testing.T) {
 	}`
 	out.Reset()
 	errOut.Reset()
-	if code := run([]string{"-public-key", p192Pub}, strings.NewReader(v20Payload), &out, &errOut); code != exitOK {
+	if code := run([]string{"validate", "-public-key", p192Pub}, strings.NewReader(v20Payload), &out, &errOut); code != exitOK {
 		t.Fatalf("expected custom P-192 key to verify v2.0, got %d (stderr=%s)", code, errOut.String())
 	}
 }
 
-func TestCLIMultipleFilesJSON(t *testing.T) {
+func TestCLIValidateMultipleFilesJSON(t *testing.T) {
 	f1 := filepath.Join("..", "..", "testdata", "com.example-2.1.json")
 	f2 := filepath.Join("..", "..", "testdata", "com.example-4.0.json")
 
 	var out, errOut bytes.Buffer
-	code := run([]string{"-json", f1, f2}, nil, &out, &errOut)
+	code := run([]string{"validate", "-json", f1, f2}, nil, &out, &errOut)
 	if code != exitOK {
 		t.Fatalf("expected exit 0, got %d (stderr=%s)", code, errOut.String())
 	}
@@ -129,5 +196,99 @@ func TestCLIMultipleFilesJSON(t *testing.T) {
 	}
 	if len(results) != 2 || !results[0].Valid || !results[1].Valid {
 		t.Fatalf("unexpected multi-file results: %+v", results)
+	}
+}
+
+func TestCLISignSubcommand(t *testing.T) {
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8DER, err := x509.MarshalPKCS8PrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8DER})
+
+	tmpDir := t.TempDir()
+	keyPath := filepath.Join(tmpDir, "private.pem")
+	if err := os.WriteFile(keyPath, privPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	impJSON := `{
+		"version": "4.0",
+		"ad-network-id": "example123.skadnetwork",
+		"source-identifier": "5239",
+		"itunes-item-id": 525463029,
+		"nonce": "6aafb7a5-0170-41b5-bbe4-fe71dedf1e30",
+		"source-domain": "example.com",
+		"fidelity-type": 1,
+		"timestamp": 1672531199000
+	}`
+	impPath := filepath.Join(tmpDir, "impression.json")
+	if err := os.WriteFile(impPath, []byte(impJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	pubKey, err := skadnetwork.PublicKeyFromECDSA(&priv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsedImp, err := skadnetwork.ParseImpressionString(impJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Sign from file using @keyPath (plain signature output)
+	var out, errOut bytes.Buffer
+	code := run([]string{"sign", "-private-key", "@" + keyPath, impPath}, nil, &out, &errOut)
+	if code != exitOK {
+		t.Fatalf("expected exit 0, got %d (stderr=%s)", code, errOut.String())
+	}
+	sig := strings.TrimSpace(out.String())
+	if err := skadnetwork.VerifyImpression(parsedImp, sig, pubKey); err != nil {
+		t.Fatalf("CLI generated invalid signature %q: %v", sig, err)
+	}
+
+	// Sign from stdin with -json
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"sign", "-private-key", string(privPEM), "-json"}, strings.NewReader(impJSON), &out, &errOut)
+	if code != exitOK {
+		t.Fatalf("expected exit 0 for stdin sign -json, got %d (stderr=%s)", code, errOut.String())
+	}
+	var signRes cliSignResult
+	if err := json.Unmarshal(out.Bytes(), &signRes); err != nil {
+		t.Fatalf("failed to parse JSON sign output: %v", err)
+	}
+	if !signRes.Valid || signRes.Version != "4.0" || signRes.Signature == "" {
+		t.Fatalf("unexpected JSON sign result: %+v", signRes)
+	}
+	if err := skadnetwork.VerifyImpression(signRes.Impression, signRes.Signature, pubKey); err != nil {
+		t.Fatalf("JSON sign output failed verification: %v", err)
+	}
+
+	// Missing -private-key -> exitError (2)
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"sign", impPath}, nil, &out, &errOut); code != exitError {
+		t.Fatalf("expected exit %d without -private-key, got %d", exitError, code)
+	}
+
+	// Invalid schema (uppercase nonce) -> exitInvalid (1)
+	badImp := strings.ReplaceAll(impJSON, "6aafb7a5", "6AAFB7A5")
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"sign", "-private-key", "@" + keyPath}, strings.NewReader(badImp), &out, &errOut); code != exitInvalid {
+		t.Fatalf("expected exit %d for invalid impression schema, got %d", exitInvalid, code)
+	}
+
+	// Unsupported version 2.0 -> exitError (2)
+	v20Imp := `{"version":"2.0"}`
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"sign", "-private-key", "@" + keyPath}, strings.NewReader(v20Imp), &out, &errOut); code != exitError {
+		t.Fatalf("expected exit %d for unsupported version 2.0, got %d", exitError, code)
 	}
 }

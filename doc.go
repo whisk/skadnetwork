@@ -1,10 +1,15 @@
 // Package skadnetwork validates [Apple SKAdNetwork] (SKAN) install-validation
-// postbacks for versions 2.0, 2.1, 2.2, 3.0, and 4.0.
+// postbacks (versions 2.0, 2.1, 2.2, 3.0, and 4.0) and signs ad impressions
+// (versions 2.1, 2.2, 3.0, and 4.0) with zero external dependencies.
 //
-// It verifies Apple's cryptographic ECDSA signature (NIST P-256 for versions
-// 2.1–4.0 and NIST P-192 / prime192v1 for version 2.0) and checks every field
-// against Apple's version-specific schema, type, range, format, and cross-field
-// rules, with zero external dependencies.
+// For postbacks, it verifies Apple's cryptographic ECDSA signature (NIST P-256
+// for versions 2.1–4.0 and NIST P-192 / prime192v1 for version 2.0) and checks
+// every field against Apple's version-specific schema, type, range, format, and
+// cross-field rules.
+//
+// For ad impressions, it validates StoreKit-rendered, view-through, and
+// attributable web ad parameters and signs them with an ad network's NIST P-256
+// ECDSA private key.
 //
 // # Validating Postbacks
 //
@@ -19,16 +24,12 @@
 // In HTTP servers, [ValidateReader] caps request bodies at 64 KiB before
 // parsing.
 //
-// # Error Handling
+// Validation failures return a [*ValidationError]. Use [errors.Is] to match
+// [ErrInvalidJSON], [ErrUnsupportedVersion], [ErrSchemaViolation], or
+// [ErrInvalidSignature], and [errors.As] to inspect field-level
+// [ValidationError.Issues].
 //
-// Validation failures return a [*ValidationError]. Use [errors.Is] to match the
-// error category—[ErrInvalidJSON], [ErrUnsupportedVersion],
-// [ErrSchemaViolation], or [ErrInvalidSignature]—and [errors.As] to inspect
-// individual field problems in [ValidationError.Issues].
-//
-// # Custom Configuration
-//
-// Use [NewValidator] to configure validation behavior:
+// Use [NewValidator] to configure postback validation behavior:
 //
 //   - [WithMode] with [ModePermissive] preserves unknown JSON fields in
 //     [Postback.Extra] while enforcing all other schema and signature rules.
@@ -37,8 +38,30 @@
 //     [ParsePublicKey] or [ParsePKIXPublicKey] to load P-256 or P-192 keys.
 //   - [WithSkipSignatureVerification] disables signature verification in tests.
 //
-// A [Validator] is immutable after creation and safe for concurrent use across
-// goroutines.
+// # Signing Ad Impressions
+//
+// Load your ad network's NIST P-256 private key with [ParsePrivateKey] (PEM or
+// Base64 DER, PKCS#8 or SEC 1) and create a [Signer] with [NewSigner]:
+//
+//	privKey, err := skadnetwork.ParsePrivateKey(pemString)
+//	if err != nil {
+//		// handle key error
+//	}
+//	signer, err := skadnetwork.NewSigner(privKey)
+//	if err != nil {
+//		// handle signer error
+//	}
+//	sig, err := signer.Sign(impression)
+//
+// [Signer.Sign] validates every field of [Impression] before signing, returning
+// a [*ValidationError] wrapping [ErrUnsupportedVersion] or [ErrSchemaViolation]
+// on invalid parameters. [ParseImpression], [ParseImpressionString], and
+// [ParseImpressionReader] (capped at 64 KiB) additionally return [ErrInvalidJSON]
+// on malformed JSON. [Signer.Verify] and [VerifyImpression] return
+// [ErrInvalidSignature] when signature verification fails.
+//
+// Both [Validator] and [Signer] are immutable after creation and safe for
+// concurrent use across goroutines.
 //
 // [Apple SKAdNetwork]: https://developer.apple.com/documentation/storekit/skadnetwork
 package skadnetwork
