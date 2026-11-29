@@ -4,6 +4,8 @@
 
 Go library and command-line tool for validating [Apple SKAdNetwork](https://developer.apple.com/documentation/storekit/skadnetwork) install-validation postbacks (versions 2.0, 2.1, 2.2, 3.0, and 4.0) and signing ad impressions (versions 2.1, 2.2, 3.0, and 4.0).
 
+Try it in the browser with the [online playground](https://whisk.github.io/skadnetwork/) (runs locally via WebAssembly).
+
 ## Features
 
 * Validates Apple's postback signature for versions 2.0–4.0 (including NIST P-192 for 2.0).
